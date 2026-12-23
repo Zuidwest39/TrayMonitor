@@ -22,6 +22,14 @@ internal enum HoverTarget
     Done,
 }
 
+internal enum BarIconKind
+{
+    CpuCore,
+    GpuCore,
+    SystemMemory,
+    VideoMemory,
+}
+
 /// <summary>
 /// Compact borderless popup anchored above the taskbar. Custom painted for a small footprint.
 /// </summary>
@@ -40,6 +48,8 @@ internal sealed class MonitorPanel : Form
     private const float StatBarHeight = 4.5f;
     private const float StatTextWidth = 36f;
     private const float StatBarGap = 8f;
+    private const float BarIconSize = 12f;
+    private const float BarIconGap = 6f;
 
     private static readonly Color CalloutIconBg = Color.FromArgb(0x3A, 0x30, 0x1D);
     private static readonly Color CalloutIconBorder = Color.FromArgb(0x78, 0x5C, 0x24);
@@ -738,6 +748,8 @@ internal sealed class MonitorPanel : Form
             loadPercent: _snapshot.CpuLoadPercent,
             memoryPercent: _snapshot.MemoryLoadPercent,
             memoryAccent: Theme.AccentMemory,
+            loadIcon: BarIconKind.CpuCore,
+            memoryIcon: BarIconKind.SystemMemory,
             fanRpm: null);
 
         DrawCard(
@@ -750,6 +762,8 @@ internal sealed class MonitorPanel : Form
             loadPercent: _snapshot.GpuLoadPercent,
             memoryPercent: _snapshot.VramLoadPercent,
             memoryAccent: Theme.AccentVram,
+            loadIcon: BarIconKind.GpuCore,
+            memoryIcon: BarIconKind.VideoMemory,
             fanRpm: _snapshot.GpuFanRpm);
     }
 
@@ -795,6 +809,8 @@ internal sealed class MonitorPanel : Form
         double? loadPercent,
         double? memoryPercent,
         Color memoryAccent,
+        BarIconKind loadIcon,
+        BarIconKind memoryIcon,
         int? fanRpm)
     {
         float x = CardLeft;
@@ -826,11 +842,11 @@ internal sealed class MonitorPanel : Form
         // Temperature block, right aligned
         DrawTemperature(g, innerRight, y + 0.5f, tempC);
 
-        // Row 1: load (bar + %), colored by the component accent; turns red at very high load.
-        // Row 2: memory (bar + %, no label): system RAM under CPU, dedicated VRAM under GPU.
-        float barW = innerW - StatTextWidth - StatBarGap;
-        DrawStatRow(g, innerX, innerRight, barW, barY: y + 39.75f, textY: y + 34f, loadPercent, accent, isLoad: true);
-        DrawStatRow(g, innerX, innerRight, barW, barY: y + 54.75f, textY: y + 49f, memoryPercent, memoryAccent, isLoad: false);
+        // Row 1: load (icon + bar + %), colored by the component accent; turns red at very high load.
+        // Row 2: memory (icon + bar + %): system RAM under CPU, dedicated VRAM under GPU.
+        float barW = innerW - BarIconSize - BarIconGap - StatTextWidth - StatBarGap;
+        DrawStatRow(g, innerX, innerRight, barW, barY: y + 39.75f, textY: y + 34f, loadPercent, accent, isLoad: true, loadIcon);
+        DrawStatRow(g, innerX, innerRight, barW, barY: y + 54.75f, textY: y + 49f, memoryPercent, memoryAccent, isLoad: false, memoryIcon);
     }
 
     /// <summary>
@@ -876,11 +892,15 @@ internal sealed class MonitorPanel : Form
         float textY,
         double? percent,
         Color fillAccent,
-        bool isLoad)
+        bool isLoad,
+        BarIconKind iconKind)
     {
         const TextFormatFlags rightCenter = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
 
-        GdiHelpers.FillRounded(g, SR(innerX, barY, barW, StatBarHeight), S(StatBarHeight / 2f), Theme.Track);
+        float barX = innerX + BarIconSize + BarIconGap;
+        DrawBarIcon(g, innerX, barY + StatBarHeight / 2f - BarIconSize / 2f, BarIconSize, iconKind, fillAccent);
+
+        GdiHelpers.FillRounded(g, SR(barX, barY, barW, StatBarHeight), S(StatBarHeight / 2f), Theme.Track);
 
         bool available = percent is not null && double.IsFinite(percent.Value);
         if (available)
@@ -890,7 +910,7 @@ internal sealed class MonitorPanel : Form
             {
                 float fillW = Math.Clamp((float)(barW * clamped / 100.0), StatBarHeight, barW);
                 Color fillColor = isLoad ? Theme.LoadFillColor(clamped, fillAccent) : fillAccent;
-                GdiHelpers.FillRounded(g, SR(innerX, barY, fillW, StatBarHeight), S(StatBarHeight / 2f), fillColor);
+                GdiHelpers.FillRounded(g, SR(barX, barY, fillW, StatBarHeight), S(StatBarHeight / 2f), fillColor);
             }
         }
 
@@ -899,6 +919,181 @@ internal sealed class MonitorPanel : Form
             : "…";
         Color textColor = available ? Theme.TextPrimary : Theme.TextMuted;
         DrawText(g, text, _fontLoadValue, innerRight - StatTextWidth, textY, StatTextWidth, 16f, textColor, rightCenter);
+    }
+
+    /// <summary>
+    /// Draws one of the four small bar icons in a 12x12 logical box, scaled with the panel DPI:
+    /// CPU chip, graphics card, RAM module or VRAM chip.
+    /// </summary>
+    private void DrawBarIcon(Graphics g, float x, float y, float size, BarIconKind kind, Color color)
+    {
+        if (size <= 0f)
+        {
+            return;
+        }
+
+        GraphicsState state = g.Save();
+        try
+        {
+            g.TranslateTransform(S(x), S(y));
+            float scale = _paintScale * (size / 12f);
+            if (scale <= 0.001f)
+            {
+                return;
+            }
+
+            g.ScaleTransform(scale, scale);
+
+            const float stroke = 1.1f;
+            using var pen = new Pen(color, stroke)
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round,
+                LineJoin = LineJoin.Round,
+            };
+            using var softPen = new Pen(Color.FromArgb(155, color), stroke * 0.85f)
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round,
+                LineJoin = LineJoin.Round,
+            };
+            using var tintBrush = new SolidBrush(Color.FromArgb(54, color));
+            using var accentBrush = new SolidBrush(Color.FromArgb(215, color));
+            using var detailBrush = new SolidBrush(Color.FromArgb(175, color));
+
+            switch (kind)
+            {
+                case BarIconKind.CpuCore:
+                    DrawCpuCoreIcon(g, color, stroke, tintBrush, accentBrush, detailBrush);
+                    break;
+                case BarIconKind.GpuCore:
+                    DrawGpuCoreIcon(g, color, stroke, pen, softPen, tintBrush, accentBrush, detailBrush);
+                    break;
+                case BarIconKind.SystemMemory:
+                    DrawRamIcon(g, color, stroke, tintBrush, accentBrush, detailBrush);
+                    break;
+                case BarIconKind.VideoMemory:
+                    DrawVramIcon(g, color, stroke, tintBrush, accentBrush, detailBrush);
+                    break;
+            }
+        }
+        finally
+        {
+            g.Restore(state);
+        }
+    }
+
+    private static void DrawCpuCoreIcon(
+        Graphics g,
+        Color color,
+        float stroke,
+        Brush tintBrush,
+        Brush accentBrush,
+        Brush detailBrush)
+    {
+        // Pins on all four sides, then the chip body and central die.
+        foreach (float p in new[] { 3.8f, 7.2f })
+        {
+            g.FillRectangle(detailBrush, p, 0.7f, 1.0f, 2.4f);
+            g.FillRectangle(detailBrush, p, 8.9f, 1.0f, 2.4f);
+            g.FillRectangle(detailBrush, 0.7f, p, 2.4f, 1.0f);
+            g.FillRectangle(detailBrush, 8.9f, p, 2.4f, 1.0f);
+        }
+
+        var body = new RectangleF(2.4f, 2.4f, 7.2f, 7.2f);
+        GdiHelpers.FillRounded(g, body, 1.5f, tintBrush);
+        GdiHelpers.DrawRounded(g, body, 1.5f, color, stroke);
+        GdiHelpers.FillRounded(g, new RectangleF(4.75f, 4.75f, 2.5f, 2.5f), 0.65f, accentBrush);
+    }
+
+    private static void DrawGpuCoreIcon(
+        Graphics g,
+        Color color,
+        float stroke,
+        Pen pen,
+        Pen softPen,
+        Brush tintBrush,
+        Brush accentBrush,
+        Brush detailBrush)
+    {
+        // Bracket, card body, cooling fan and edge connector.
+        g.DrawLine(pen, 1.25f, 1.8f, 1.25f, 10.2f);
+        g.DrawLine(pen, 1.25f, 10.2f, 2.4f, 10.2f);
+
+        foreach (float p in new[] { 4.2f, 5.5f, 6.8f })
+        {
+            g.FillRectangle(detailBrush, p, 8.75f, 0.8f, 0.95f);
+        }
+
+        var body = new RectangleF(1.9f, 3.0f, 9.0f, 5.8f);
+        GdiHelpers.FillRounded(g, body, 1.45f, tintBrush);
+        GdiHelpers.DrawRounded(g, body, 1.45f, color, stroke);
+
+        g.DrawLine(softPen, 3.0f, 4.65f, 4.45f, 4.65f);
+        g.DrawLine(softPen, 3.0f, 6.05f, 4.45f, 6.05f);
+
+        const float cx = 7.35f;
+        const float cy = 5.9f;
+        const float radius = 2.0f;
+        g.DrawEllipse(pen, cx - radius, cy - radius, radius * 2f, radius * 2f);
+        g.FillEllipse(accentBrush, cx - 0.65f, cy - 0.65f, 1.3f, 1.3f);
+    }
+
+    private static void DrawRamIcon(
+        Graphics g,
+        Color color,
+        float stroke,
+        Brush tintBrush,
+        Brush accentBrush,
+        Brush detailBrush)
+    {
+        // Golden-finger pins, DIMM board, four memory chips and the bottom key notch.
+        foreach (float x in new[] { 1.8f, 3.1f, 4.4f, 7.6f, 8.9f, 10.2f })
+        {
+            g.FillRectangle(detailBrush, x, 8.65f, 0.8f, 1.45f);
+        }
+
+        var body = new RectangleF(1.0f, 3.3f, 10.0f, 5.5f);
+        GdiHelpers.FillRounded(g, body, 1.2f, tintBrush);
+        GdiHelpers.DrawRounded(g, body, 1.2f, color, stroke);
+
+        foreach (float x in new[] { 2.0f, 4.1f, 6.2f, 8.3f })
+        {
+            GdiHelpers.FillRounded(g, new RectangleF(x, 4.4f, 1.7f, 2.6f), 0.35f, accentBrush);
+        }
+
+        using (var notchBrush = new SolidBrush(Theme.CardBg))
+        {
+            GdiHelpers.FillRounded(g, new RectangleF(5.35f, 7.65f, 1.3f, 1.45f), 0.25f, notchBrush);
+        }
+    }
+
+    private static void DrawVramIcon(
+        Graphics g,
+        Color color,
+        float stroke,
+        Brush tintBrush,
+        Brush accentBrush,
+        Brush detailBrush)
+    {
+        // Memory chip with side pins and a 2x2 array of memory cells.
+        foreach (float y in new[] { 3.9f, 5.5f, 7.1f })
+        {
+            g.FillRectangle(detailBrush, 0.8f, y, 1.8f, 1.0f);
+            g.FillRectangle(detailBrush, 9.4f, y, 1.8f, 1.0f);
+        }
+
+        var body = new RectangleF(2.1f, 2.4f, 7.8f, 7.2f);
+        GdiHelpers.FillRounded(g, body, 1.45f, tintBrush);
+        GdiHelpers.DrawRounded(g, body, 1.45f, color, stroke);
+
+        foreach (float y in new[] { 4.0f, 6.25f })
+        {
+            foreach (float x in new[] { 3.35f, 6.45f })
+            {
+                GdiHelpers.FillRounded(g, new RectangleF(x, y, 2.2f, 1.75f), 0.4f, accentBrush);
+            }
+        }
     }
 
     private void DrawTemperature(Graphics g, float innerRight, float cardTop, double? tempC)
