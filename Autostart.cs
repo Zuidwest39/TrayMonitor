@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Security;
+using System.Security.Principal;
+using System.Text;
 using Microsoft.Win32;
 using TrayMonitor.Sensors;
 
@@ -133,16 +136,84 @@ internal static class Autostart
 
     private static bool CreateLogonTask()
     {
-        // /SC ONLOGON + /RL HIGHEST: starts at this user's logon with an elevated token, no UAC prompt.
-        string taskCommand = $"\"{Application.ExecutablePath}\" --autostart";
-        int exitCode = RunSchtasks(
-            "/Create",
-            "/TN", TaskName,
-            "/TR", taskCommand,
-            "/SC", "ONLOGON",
-            "/RL", "HIGHEST",
-            "/F");
-        return exitCode == 0;
+        // Task Scheduler XML instead of "schtasks /Create /SC ONLOGON /RL HIGHEST":
+        //   - LogonTrigger for this user with a 10 s delay, so Explorer/taskbar is ready for tray icons;
+        //   - ExecutionTimeLimit PT0S: the default 72 h limit would silently kill a permanently running tray app;
+        //   - works on battery and does not stop when switching to battery;
+        //   - starts the installed executable path (for example C:\Program Files\TrayMonitor\TrayMonitor.exe).
+        string? xmlPath = null;
+        try
+        {
+            string? sid = WindowsIdentity.GetCurrent().User?.Value;
+            if (string.IsNullOrWhiteSpace(sid))
+            {
+                return false;
+            }
+
+            string escapedSid = SecurityElement.Escape(sid);
+            string escapedExe = SecurityElement.Escape(Application.ExecutablePath);
+            string xml =
+                "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
+                "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
+                "  <RegistrationInfo>\r\n" +
+                "    <Description>TrayMonitor: start in the notification area at user logon</Description>\r\n" +
+                "  </RegistrationInfo>\r\n" +
+                "  <Principals>\r\n" +
+                "    <Principal id=\"Author\">\r\n" +
+                $"      <UserId>{escapedSid}</UserId>\r\n" +
+                "      <LogonType>InteractiveToken</LogonType>\r\n" +
+                "      <RunLevel>HighestAvailable</RunLevel>\r\n" +
+                "    </Principal>\r\n" +
+                "  </Principals>\r\n" +
+                "  <Settings>\r\n" +
+                "    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n" +
+                "    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\r\n" +
+                "    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\r\n" +
+                "    <AllowHardTerminate>true</AllowHardTerminate>\r\n" +
+                "    <StartWhenAvailable>true</StartWhenAvailable>\r\n" +
+                "    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\r\n" +
+                "    <IdleSettings>\r\n" +
+                "      <StopOnIdleEnd>false</StopOnIdleEnd>\r\n" +
+                "      <RestartOnIdle>false</RestartOnIdle>\r\n" +
+                "    </IdleSettings>\r\n" +
+                "    <AllowStartOnDemand>true</AllowStartOnDemand>\r\n" +
+                "    <Enabled>true</Enabled>\r\n" +
+                "    <Hidden>false</Hidden>\r\n" +
+                "    <RunOnlyIfIdle>false</RunOnlyIfIdle>\r\n" +
+                "    <WakeToRun>false</WakeToRun>\r\n" +
+                "    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\r\n" +
+                "    <Priority>7</Priority>\r\n" +
+                "  </Settings>\r\n" +
+                "  <Triggers>\r\n" +
+                "    <LogonTrigger>\r\n" +
+                "      <Enabled>true</Enabled>\r\n" +
+                $"      <UserId>{escapedSid}</UserId>\r\n" +
+                "      <Delay>PT10S</Delay>\r\n" +
+                "    </LogonTrigger>\r\n" +
+                "  </Triggers>\r\n" +
+                "  <Actions Context=\"Author\">\r\n" +
+                "    <Exec>\r\n" +
+                $"      <Command>{escapedExe}</Command>\r\n" +
+                "      <Arguments>--autostart</Arguments>\r\n" +
+                "    </Exec>\r\n" +
+                "  </Actions>\r\n" +
+                "</Task>\r\n";
+
+            xmlPath = Path.Combine(Path.GetTempPath(), $"TrayMonitor.task.{Guid.NewGuid():N}.xml");
+            File.WriteAllText(xmlPath, xml, Encoding.Unicode);
+            return RunSchtasks("/Create", "/TN", TaskName, "/XML", xmlPath, "/F") == 0;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (xmlPath is not null)
+            {
+                try { File.Delete(xmlPath); } catch { /* ignore */ }
+            }
+        }
     }
 
     private static bool DeleteLogonTaskIfPresent()

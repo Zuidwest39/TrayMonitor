@@ -164,6 +164,7 @@ NuGet-библиотек нет — только .NET BCL и системные 
 dist/
 ├─ TrayMonitor.exe          приложение (single-file, ~0,33 МиБ; нужен .NET 10 Desktop Runtime x64)
 ├─ install-pawnio.ps1       установка PawnIO 2.2.0 (UAC, проверка SHA-256 и подписи)
+├─ install-tray.ps1         установка в C:\Program Files\TrayMonitor и настройка автозапуска (UAC)
 └─ PawnIo/
    ├─ IntelMSR.bin          Intel MSR (DTS)
    ├─ AMDFamily17.bin       AMD Family 17h–1Ah (Zen, SMN)
@@ -175,6 +176,26 @@ dist/
 
 Копируйте папку `dist` целиком (exe и `PawnIo` должны лежать рядом). Требования: Windows 10 версии 1709+
 или Windows 11, x64, .NET 10 Desktop Runtime x64 (для сборки из `dist`).
+
+### Установка в Program Files (рекомендуется)
+
+Чтобы приложение работало как обычная программа и не зависело от папки `Documents`, установите его
+в `C:\Program Files\TrayMonitor`. В папке `dist` выполните:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-tray.ps1
+```
+
+Подтвердите UAC. Скрипт:
+- закроет запущенный экземпляр, скопирует `TrayMonitor.exe`, папку `PawnIo` и скрипты в
+  `C:\Program Files\TrayMonitor`;
+- настроит автозапуск для текущего пользователя на **установленный** путь (при установленном PawnIO —
+  задача планировщика `TrayMonitor` с задержкой 10 с после входа в Windows и без 72-часового лимита времени
+  выполнения; без PawnIO — значение в `HKCU\...\Run`);
+- запустит установленное приложение.
+
+После установки старую папку `TrayMonitor\dist` можно удалить (исходники/репозиторий можно оставить).
+Можно также не устанавливать, а запускать portable-копию прямо из `dist`.
 
 1. (Для температуры ЦП) Запустите `install-pawnio.ps1` и подтвердите UAC:
    `powershell -ExecutionPolicy Bypass -File .\install-pawnio.ps1`. Скрипт скачает официальный установщик
@@ -209,7 +230,8 @@ dist/
   может перекрываться другими окнами и скрывается при клике вне её.
 - **Прозрачность** — 100 %, 90 %, 80 %, 70 %, 60 % или 50 %.
 - **Запускать при входе в Windows** — если установлен PawnIO, создаёт задачу планировщика `TrayMonitor`
-  («при входе в систему», наивысшие права), поэтому при входе не будет запроса UAC. Без PawnIO добавляет
+  («при входе в систему», наивысшие права, задержка 10 с после входа, без ограничения времени выполнения),
+  поэтому при входе не будет запроса UAC и приложение не завершится через 72 часа. Без PawnIO добавляет
   значение `TrayMonitor` в `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` с аргументом `--autostart`.
   Если автозапуск был настроен через `Run`, а потом установили PawnIO, при первом же запуске с правами
   администратора запись автоматически переедет в задачу планировщика.
@@ -228,6 +250,7 @@ dist/
 | `TrayMonitor.exe --probe 5` | 5 секунд опрашивать датчики и вывести значения в консоль. |
 | `TrayMonitor.exe --probe 5 --out report.txt` | То же, но записать отчёт в файл (удобно при запуске из Проводника). |
 | `.\install-pawnio.ps1` (из `dist`) | Установить/проверить PawnIO 2.2.0 (запрос UAC, проверка хеша и подписи). |
+| `.\install-tray.ps1` (из `dist`) | Установить TrayMonitor в `C:\Program Files\TrayMonitor`, настроить автозапуск и запустить (UAC). |
 
 Пример вывода `--probe` (запуск от имени администратора, PawnIO 2.2.0):
 
@@ -291,17 +314,17 @@ cd TrayMonitor
 
 ### Почему exe занимает ~47 МБ (и как сделать его маленьким)
 
-Основной `dist\TrayMonitor.exe` — **framework-dependent single-file**: **345 833 байт (≈ 0,33 МиБ)**.
+Основной `dist\TrayMonitor.exe` — **framework-dependent single-file**: **349 417 байт (≈ 0,33 МиБ)**.
 Он содержит только код TrayMonitor и использует установленный в системе **.NET 10 Desktop Runtime (x64)**.
 Модули `PawnIo\*.bin` и скрипт установки лежат рядом и в exe не входят. Сторонних NuGet-пакетов нет.
 
 Если собрать самодостаточный вариант (`.\build.ps1 -SelfContained`), в exe упаковывается весь .NET-рантайм
-и WinForms, поэтому он весит 46,95 МиБ (49 233 860 байт) — зато не требует установленного .NET.
+и WinForms, поэтому он весит 46,95 МиБ (49 234 891 байт) — зато не требует установленного .NET.
 
 | Вариант | Размер `TrayMonitor.exe` | Что внутри / условие |
 | --- | ---: | --- |
-| **Основной `dist`**: framework-dependent, single-file | **345 833 байт ≈ 0,33 МиБ** | Код TrayMonitor; нужен .NET 10 Desktop Runtime x64 |
-| Self-contained, single-file, сжатый (`-SelfContained`) | 46,95 МиБ (49 233 860 байт) | .NET 10 Desktop Runtime + WinForms + код; .NET не нужен |
+| **Основной `dist`**: framework-dependent, single-file | **349 417 байт ≈ 0,33 МиБ** | Код TrayMonitor; нужен .NET 10 Desktop Runtime x64 |
+| Self-contained, single-file, сжатый (`-SelfContained`) | 46,95 МиБ (49 234 891 байт) | .NET 10 Desktop Runtime + WinForms + код; .NET не нужен |
 
 В самодостаточной сборке основной вклад даёт не код утилиты, а рантайм .NET и Windows Forms. Обрезка
 (`PublishTrimmed`) для WinForms официально не поддерживается (SDK выдаёт `NETSDK1175`), а сжатие
@@ -358,9 +381,10 @@ TrayMonitor/
 ├─ app.ico, app.manifest
 ├─ tools/make-icon.ps1           генерация app.ico
 ├─ tools/install-pawnio.ps1      установка PawnIO (копируется в dist как install-pawnio.ps1)
+├─ tools/install-tray.ps1        установка в Program Files и настройка автозапуска (копируется в dist)
 ├─ AGENTS.md                     памятка по проекту
 ├─ build.ps1                     публикация: по умолчанию dist (~0,33 МиБ), -SelfContained → dist-selfcontained (~47 МБ)
-├─ dist/                         компактная готовая сборка: TrayMonitor.exe, install-pawnio.ps1, PawnIo/
+├─ dist/                         компактная готовая сборка: TrayMonitor.exe, install-pawnio.ps1, install-tray.ps1, PawnIo/
 └─ dist-selfcontained/           самодостаточная сборка (создаётся build.ps1 -SelfContained)
 ```
 
@@ -398,6 +422,7 @@ TrayMonitor/
 2. Если включён автозапуск — снимите галочку **«Запускать при входе в Windows»**. Если папка удаляется
    вручную, удалите задачу планировщика от администратора: `schtasks /Delete /TN TrayMonitor /F`
    (и значение `TrayMonitor` из `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, если оно есть).
-3. Удалите папку `TrayMonitor` (exe, `PawnIo`, скрипт) и папку `%APPDATA%\TrayMonitor`.
+3. Удалите папку `TrayMonitor` (exe, `PawnIo`, скрипты) и, если приложение устанавливалось в Program Files,
+   папку `C:\Program Files\TrayMonitor`; удалите папку `%APPDATA%\TrayMonitor`.
 4. PawnIO при необходимости удаляется отдельно: «Параметры → Приложения → PawnIO → Удалить»
    (если он больше не нужен другим программам).
