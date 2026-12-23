@@ -468,7 +468,9 @@ internal sealed class MonitorPanel : Form
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
-        if (!_pinned && Visible && _activatedOnce)
+        // TempPanel (pinned) and "Поверх всех окон" (TopMost) must stay visible when another
+        // window or the desktop is clicked. Only an unpinned regular popup hides on focus loss.
+        if (!_pinned && !TopMost && Visible && _activatedOnce)
         {
             Volatile.Write(ref _lastDeactivateHideTick, Environment.TickCount64);
             HidePanel(resetPage: true);
