@@ -125,7 +125,7 @@ internal sealed class MonitorPanel : Form
         set => _savedLocation = value;
     }
 
-    /// <summary>Panel opacity in percent (50..100). Lower values make the desktop plaque translucent.</summary>
+    /// <summary>Panel opacity in percent (50..100). Lower values make TempPanel translucent.</summary>
     [System.ComponentModel.Browsable(false)]
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public int OpacityPercent
@@ -417,7 +417,7 @@ internal sealed class MonitorPanel : Form
 
         if (_pinned && _savedLocation is Point saved)
         {
-            // Keep the desktop plaque anchored at its saved top-left position while switching pages.
+            // Keep TempPanel anchored at its saved top-left position while switching pages.
             Location = ClampToWorkingArea(saved);
         }
         else
@@ -546,7 +546,7 @@ internal sealed class MonitorPanel : Form
         _suppressClick = false;
         if (e.Button == MouseButtons.Left && HitTest(e.Location) == HoverTarget.None)
         {
-            // Drag the panel by its background/header. Works for the pinned desktop plaque,
+            // Drag the panel by its background/header. Works for TempPanel,
             // and also lets the user position the panel before pinning it.
             _dragging = true;
             _dragMoved = false;

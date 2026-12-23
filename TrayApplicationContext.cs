@@ -146,7 +146,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _menu.Items.Add(MakeSeparator());
 
-        _miPin = MakeItem("Плашка на рабочем столе", (_, _) => TogglePinFromMenu());
+        _miPin = MakeItem("TempPanel", (_, _) => TogglePinFromMenu());
         _menu.Items.Add(_miPin);
 
         _miTopMost = MakeItem("Поверх всех окон", (_, _) => ToggleTopMost());
