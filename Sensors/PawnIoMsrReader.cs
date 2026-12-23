@@ -19,7 +19,7 @@ internal enum PawnIoDeviceState
 ///   - PawnIO (https://pawnio.eu) is a separately installed, signed kernel driver that exposes a small device
 ///     IOCTL interface. TrayMonitor talks to it directly, without bundling PawnIO or PawnIOLib.
 ///   - The signed official module PawnIo\IntelMSR.bin (PawnIO.Modules, LGPL-2.1) is loaded into our own PawnIO
-///     handle; it only permits an allow-list of read-only Intel MSRs via its "ioctl_read_msr" function.
+///     handle; TrayMonitor calls only its read-only "ioctl_read_msr" function for an allow-list of Intel MSRs.
 ///   - On each logical CPU (by temporarily setting thread affinity) we read:
 ///         MSR 0x1A2 IA32_TEMPERATURE_TARGET -> bits 23:16 = TjMax in °C
 ///         MSR 0x19C IA32_THERM_STATUS      -> bit 31 = reading valid, bits 22:16 = delta to TjMax
@@ -192,7 +192,7 @@ internal sealed class PawnIoMsrReader : IDisposable
     {
         if (_moduleBlob is null || _moduleBlob.Length == 0)
         {
-            // Module file is missing in this copy of the app; skip PawnIO and use other sources.
+            // Module file is missing in this copy of the app; skip PawnIO and report no CPU temperature.
             return false;
         }
 

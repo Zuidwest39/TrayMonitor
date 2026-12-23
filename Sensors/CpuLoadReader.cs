@@ -3,7 +3,7 @@ using TrayMonitor.Interop;
 
 namespace TrayMonitor.Sensors;
 
-/// <summary>Total CPU load from GetSystemTimes — no performance counters, no WMI, works on any Windows.</summary>
+/// <summary>Total CPU load from GetSystemTimes — no performance counters, works on any Windows.</summary>
 internal sealed class CpuLoadReader
 {
     private ulong _prevIdle;

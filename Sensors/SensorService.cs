@@ -152,7 +152,7 @@ internal sealed class SensorService : IDisposable
         using var waitHandle = new ManualResetEvent(false);
         if (_timer.Dispose(waitHandle))
         {
-            // Wait for an in-flight callback, but never hang shutdown because of a slow WMI query.
+            // Wait for an in-flight callback, but never hang shutdown because of a slow sensor query.
             waitHandle.WaitOne(2000);
         }
 

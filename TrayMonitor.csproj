@@ -21,7 +21,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="System.Management" Version="10.0.16" />
+    <!-- No third-party NuGet packages: only the .NET BCL and Windows APIs. -->
   </ItemGroup>
 
   <ItemGroup>

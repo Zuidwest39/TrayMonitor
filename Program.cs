@@ -41,7 +41,8 @@ internal static class Program
 
         // PawnIO's device ACL allows only SYSTEM and Administrators. If PawnIO is installed and we are running
         // as a normal user, restart the tray app elevated (standard UAC prompt) so MSR readings work.
-        // If the user cancels UAC, or PawnIO is not installed, continue as a normal user with the fallbacks.
+        // If the user cancels UAC or PawnIO is not installed, continue as a normal user; CPU temperature
+        // is then unavailable and shown as "—" (all other metrics keep working).
         if (!exitRequested
             && !alreadyElevatedLaunch
             && !PawnIoMsrReader.IsProcessElevated()

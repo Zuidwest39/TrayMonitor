@@ -792,7 +792,7 @@ internal sealed class MonitorPanel : Form
 
         DrawCloseIcon(g, _rectClose, _hover == HoverTarget.Close ? Theme.TextPrimary : Theme.TextSecondary);
 
-        DrawText(g, "PawnIO — по желанию; TrayMonitor ничего не ставит", _fontInfoSubtitle, 12, 28, 256, 15, Theme.TextMuted, leftCenter);
+        DrawText(g, "Температура ЦП — только через PawnIO", _fontInfoSubtitle, 12, 28, 256, 15, Theme.TextMuted, leftCenter);
 
         // Sources
         DrawText(g, "Источники данных", _fontSection, 12, 47, 200, 14, Theme.TextSecondary, leftCenter);
@@ -802,7 +802,7 @@ internal sealed class MonitorPanel : Form
             ("Загрузка ЦП — системный таймер Windows", Theme.AccentCpu),
             ("Загрузка ГП — счётчик GPU Engine (PDH)", Theme.AccentGpu),
             ("Температура ГП — D3DKMT (драйвер)", Theme.AccentGpu),
-            ("Температура ЦП — PawnIO, Core Temp, ACPI/WMI", Theme.AccentCpu),
+            ("Температура ЦП — PawnIO (MSR, только Intel)", Theme.AccentCpu),
         };
 
         float rowY = 63f;
@@ -836,9 +836,9 @@ internal sealed class MonitorPanel : Form
 
         string[] bodyLines =
         {
-            "Температуру ядра отдаёт только драйвер (MSR).",
-            "TrayMonitor берёт её из PawnIO, Core Temp",
-            "или ACPI/WMI и сам ничего не устанавливает.",
+            "Температуру ядра Intel отдаёт драйвер (MSR).",
+            "TrayMonitor читает её через PawnIO и сам",
+            "ничего не ставит. Без PawnIO будет «—».",
         };
         float bodyY = 163f;
         foreach (string line in bodyLines)
@@ -857,7 +857,7 @@ internal sealed class MonitorPanel : Form
         string gpuTemp = FormatTempStatus(_snapshot.GpuTempC, hasSnapshot);
         string cpuSource = _snapshot.CpuTempC is not null
             ? (_snapshot.CpuTempSource ?? "—")
-            : (hasSnapshot ? "датчик не найден" : "проверка…");
+            : (hasSnapshot ? "PawnIO недоступен" : "проверка…");
         string gpuSource;
         if (_snapshot.GpuTempC is not null)
         {
