@@ -1,17 +1,34 @@
-PawnIO module: IntelMSR.bin
-===========================
+PawnIO modules used by TrayMonitor
+=================================
 
 Source:   https://github.com/namazso/PawnIO.Modules
 Release:  0.2.12 (2026-11-17)
-File:     https://github.com/namazso/PawnIO.Modules/releases/download/0.2.12/release_0_2_12.zip
-SHA-256:  30A5A302283DE1E080DFEE99E686ECA91D7E53E911095CB91A320FB961F1CE12
 License:  GNU Lesser General Public License v2.1 or later (see COPYING in this folder)
 Author:   namazso <admin@namazso.eu> and contributors
 
-IntelMSR.bin is an unmodified, signed official module. It exposes MSR read/write helper functions;
-TrayMonitor calls only "ioctl_read_msr" for a small allow-list of Intel MSRs (IA32_TEMPERATURE_TARGET
-0x1A2 and IA32_THERM_STATUS 0x19C) and never writes MSRs.
+The files below are unmodified, signed official modules. PawnIO itself is not bundled with TrayMonitor
+and must be installed separately (https://pawnio.eu).
 
-TrayMonitor loads this file into the installed PawnIO driver (https://pawnio.eu) and calls its
-"ioctl_read_msr" function through the documented PawnIO device IOCTL interface. PawnIO itself is
-not bundled with TrayMonitor and must be installed separately.
+IntelMSR.bin
+------------
+SHA-256: 30A5A302283DE1E080DFEE99E686ECA91D7E53E911095CB91A320FB961F1CE12
+TrayMonitor calls only "ioctl_read_msr" for a small allow-list of Intel MSRs:
+IA32_TEMPERATURE_TARGET (0x1A2) and IA32_THERM_STATUS (0x19C). MSRs are never written.
+
+AMDFamily17.bin
+---------------
+SHA-256: DAE74615761B78BDF064DFB3E136252DDCC6FC727D88F14738D0E5800D427A91
+AMD Family 17h-1Ah (Zen / Zen+ / Zen 2-5). TrayMonitor calls only "ioctl_read_smn" for
+SMN offset 0x00059800 (THM_TCON_CUR_TMP).
+
+AMDFamily10.bin
+---------------
+SHA-256: 6443080B2968474FFBC38AA4356CC56F9664349FA4B917AFDB33027D6BB50525
+AMD Family 10h-16h. TrayMonitor calls only "ioctl_read_miscctl" (offset 0xA4) or, on
+Family 15h models 60h-7Fh, "ioctl_read_smu" (offset 0xD8200CA4). The module's frequency
+measurement IOCTL ("ioctl_measure_tsc_multiplier") is never called.
+
+AMDFamily0F.bin
+---------------
+SHA-256: A6E11619E87A97820705A6523714F22D676CE44F902631833D4429B89D509D55
+AMD Family 0Fh (K8). TrayMonitor calls only "ioctl_get_thermtrip".

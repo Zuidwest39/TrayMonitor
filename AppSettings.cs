@@ -16,7 +16,8 @@ internal enum TrayMetric
 internal sealed class AppSettings
 {
     // Version 2 introduced the default two-icon tray mode (CPU + GPU temperature) and the compact panel.
-    private const int CurrentVersion = 2;
+    // Version 3 adds the desktop panel settings (position, opacity, always-on-top).
+    private const int CurrentVersion = 3;
 
     public int? Version { get; set; }
 
@@ -25,6 +26,16 @@ internal sealed class AppSettings
     public int UpdateIntervalMs { get; set; } = 1000;
 
     public bool Pinned { get; set; }
+
+    public int PanelOpacityPercent { get; set; } = 100;
+
+    public bool PanelTopMost { get; set; } = true;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PanelX { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PanelY { get; set; }
 
     [JsonIgnore]
     public static string SettingsDirectory =>
@@ -66,13 +77,13 @@ internal sealed class AppSettings
 
     public void Normalize()
     {
-        bool legacy = Version is null || Version.Value < CurrentVersion;
+        bool legacyTrayDefault = Version is null || Version.Value < 2;
 
         if (!Enum.IsDefined(TrayMetric))
         {
             TrayMetric = TrayMetric.BothTemperatures;
         }
-        else if (legacy && TrayMetric == TrayMetric.MaxTemperature)
+        else if (legacyTrayDefault && TrayMetric == TrayMetric.MaxTemperature)
         {
             // In version 1 "MaxTemperature" was the built-in default (one icon). Upgrade it to the new
             // default: two icons with CPU and GPU temperatures. Explicit non-default choices are kept.
@@ -85,6 +96,19 @@ internal sealed class AppSettings
         if (UpdateIntervalMs is not (1000 or 2000 or 5000))
         {
             UpdateIntervalMs = 1000;
+        }
+
+        // Only the opacity steps offered by the "Прозрачность" submenu are valid.
+        if (PanelOpacityPercent is not (50 or 60 or 70 or 80 or 90 or 100))
+        {
+            PanelOpacityPercent = 100;
+        }
+
+        if (PanelX is null || PanelY is null
+            || Math.Abs(PanelX.Value) > 100_000 || Math.Abs(PanelY.Value) > 100_000)
+        {
+            PanelX = null;
+            PanelY = null;
         }
     }
 

@@ -7,7 +7,7 @@ namespace TrayMonitor;
 /// <summary>
 /// Per-user autostart:
 ///   - without PawnIO (no elevation needed): HKCU\...\Run value "TrayMonitor";
-///   - with PawnIO installed (the tray app runs elevated to read MSRs): a Task Scheduler logon task for the
+///   - with PawnIO installed (the tray app runs elevated to read CPU temperature sensors): a Task Scheduler logon task for the
 ///     current user with highest privileges, so Windows starts it silently without a UAC prompt at logon.
 /// </summary>
 internal static class Autostart
@@ -34,10 +34,10 @@ internal static class Autostart
         {
             if (enabled)
             {
-                bool pawnIoInstalled = PawnIoMsrReader.ProbeDeviceState() != PawnIoDeviceState.NotInstalled;
+                bool pawnIoInstalled = PawnIoNative.ProbeDeviceState() != PawnIoDeviceState.NotInstalled;
                 if (pawnIoInstalled)
                 {
-                    if (!PawnIoMsrReader.IsProcessElevated() || !CreateLogonTask())
+                    if (!PawnIoNative.IsProcessElevated() || !CreateLogonTask())
                     {
                         return false;
                     }
@@ -73,8 +73,8 @@ internal static class Autostart
     {
         try
         {
-            if (!PawnIoMsrReader.IsProcessElevated()
-                || PawnIoMsrReader.ProbeDeviceState() == PawnIoDeviceState.NotInstalled
+            if (!PawnIoNative.IsProcessElevated()
+                || PawnIoNative.ProbeDeviceState() == PawnIoDeviceState.NotInstalled
                 || !IsRunEntryEnabled())
             {
                 return;

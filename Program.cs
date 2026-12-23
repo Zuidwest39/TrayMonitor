@@ -40,13 +40,14 @@ internal static class Program
         bool alreadyElevatedLaunch = HasFlag(args, "--elevated");
 
         // PawnIO's device ACL allows only SYSTEM and Administrators. If PawnIO is installed and we are running
-        // as a normal user, restart the tray app elevated (standard UAC prompt) so MSR readings work.
+        // as a normal user, restart the tray app elevated (standard UAC prompt) so CPU temperature readings
+        // work (Intel MSR / AMD SMN/SMU).
         // If the user cancels UAC or PawnIO is not installed, continue as a normal user; CPU temperature
         // is then unavailable and shown as "—" (all other metrics keep working).
         if (!exitRequested
             && !alreadyElevatedLaunch
-            && !PawnIoMsrReader.IsProcessElevated()
-            && PawnIoMsrReader.ProbeDeviceState() == PawnIoDeviceState.NeedsElevation
+            && !PawnIoNative.IsProcessElevated()
+            && PawnIoNative.ProbeDeviceState() == PawnIoDeviceState.NeedsElevation
             && TryStartElevated(args))
         {
             return;

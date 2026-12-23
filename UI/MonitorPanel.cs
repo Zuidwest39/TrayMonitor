@@ -76,13 +76,23 @@ internal sealed class MonitorPanel : Form
     private SensorSnapshot _snapshot;
     private PanelPage _page = PanelPage.Main;
     private bool _pinned;
+    private int _opacityPercent = 100;
+    private Point? _savedLocation;
     private HoverTarget _hover = HoverTarget.None;
     private float _scale = 1f;
     private float _paintScale = 1f;
     private long _lastDeactivateHideTick;
     private bool _activatedOnce;
+    private bool _dragging;
+    private bool _dragMoved;
+    private bool _suppressClick;
+    private Point _dragStartCursor;
+    private Point _dragStartLocation;
 
     public event Action<bool>? PinnedChanged;
+
+    /// <summary>Raised after the user moves the panel while it is pinned (raises the new screen position).</summary>
+    public event Action<Point>? LocationCommitted;
 
     [System.ComponentModel.Browsable(false)]
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -106,12 +116,65 @@ internal sealed class MonitorPanel : Form
         }
     }
 
+    /// <summary>Saved top-left position used by the pinned desktop panel; null means default bottom-right.</summary>
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Point? SavedLocation
+    {
+        get => _savedLocation;
+        set => _savedLocation = value;
+    }
+
+    /// <summary>Panel opacity in percent (50..100). Lower values make the desktop plaque translucent.</summary>
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int OpacityPercent
+    {
+        get => _opacityPercent;
+        set
+        {
+            int clamped = Math.Clamp(value, 50, 100);
+            if (_opacityPercent == clamped)
+            {
+                return;
+            }
+
+            _opacityPercent = clamped;
+            Opacity = clamped / 100.0;
+            if (IsHandleCreated && !IsDisposed)
+            {
+                Invalidate();
+            }
+        }
+    }
+
+    /// <summary>Whether the panel stays above regular windows (WS_EX_TOPMOST).</summary>
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool AlwaysOnTop
+    {
+        get => TopMost;
+        set
+        {
+            if (TopMost != value)
+            {
+                TopMost = value;
+            }
+        }
+    }
+
     public long LastDeactivateHideTick => Volatile.Read(ref _lastDeactivateHideTick);
 
-    public MonitorPanel(SensorSnapshot initialSnapshot, bool pinned)
+    public MonitorPanel(
+        SensorSnapshot initialSnapshot,
+        bool pinned,
+        int opacityPercent,
+        bool topMost,
+        Point? savedLocation = null)
     {
         _snapshot = initialSnapshot;
         _pinned = pinned;
+        _savedLocation = savedLocation;
 
         _useDwmCorners = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
         _scale = 1f;
@@ -123,13 +186,14 @@ internal sealed class MonitorPanel : Form
 
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
-        TopMost = true;
+        TopMost = topMost;
         StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.None;
         KeyPreview = true;
         BackColor = Theme.Bg;
         Text = "TrayMonitor";
         DoubleBuffered = true;
+        OpacityPercent = opacityPercent;
         Size = LogicalSize(_page);
         UpdateRoundedRegion();
     }
@@ -184,7 +248,7 @@ internal sealed class MonitorPanel : Form
         if (Visible)
         {
             Screen screen = Screen.FromRectangle(e.SuggestedRectangle);
-            PositionOnScreen(screen);
+            PositionSavedOrOnScreen(screen);
         }
 
         Invalidate();
@@ -212,7 +276,7 @@ internal sealed class MonitorPanel : Form
 
         Size = LogicalSize(_page, _scale);
         UpdateRoundedRegion();
-        PositionOnScreen(screen);
+        PositionSavedOrOnScreen(screen);
         _hover = HoverTarget.None;
         _activatedOnce = false;
         Cursor = Cursors.Default;
@@ -268,6 +332,23 @@ internal sealed class MonitorPanel : Form
         return 1f;
     }
 
+    private void PositionSavedOrOnScreen(Screen fallbackScreen)
+    {
+        if (_pinned && _savedLocation is Point saved)
+        {
+            Screen screen = Screen.FromPoint(saved);
+            Rectangle wa = screen.WorkingArea;
+            int maxX = Math.Max(wa.Left, wa.Right - Width);
+            int maxY = Math.Max(wa.Top, wa.Bottom - Height);
+            Location = new Point(
+                Math.Clamp(saved.X, wa.Left, maxX),
+                Math.Clamp(saved.Y, wa.Top, maxY));
+            return;
+        }
+
+        PositionOnScreen(fallbackScreen);
+    }
+
     private void PositionOnScreen(Screen screen)
     {
         Rectangle wa = screen.WorkingArea;
@@ -285,6 +366,17 @@ internal sealed class MonitorPanel : Form
         }
 
         Location = new Point(x, y);
+    }
+
+    private Point ClampToWorkingArea(Point target)
+    {
+        Screen screen = Screen.FromPoint(new Point(target.X + Math.Min(Width / 2, 24), target.Y + Math.Min(Height / 2, 12)));
+        Rectangle wa = screen.WorkingArea;
+        int maxX = Math.Max(wa.Left, wa.Right - Width);
+        int maxY = Math.Max(wa.Top, wa.Bottom - Height);
+        return new Point(
+            Math.Clamp(target.X, wa.Left, maxX),
+            Math.Clamp(target.Y, wa.Top, maxY));
     }
 
     private void UpdateRoundedRegion()
@@ -323,13 +415,21 @@ internal sealed class MonitorPanel : Form
         Size = LogicalSize(_page, _scale);
         UpdateRoundedRegion();
 
-        Rectangle wa = screen.WorkingArea;
-        int margin = Math.Max(1, SP(4));
-        int x = oldBounds.Right - Width;
-        int y = oldBounds.Bottom - Height;
-        x = Math.Clamp(x, wa.Left + margin, Math.Max(wa.Left + margin, wa.Right - Width - margin));
-        y = Math.Clamp(y, wa.Top + margin, Math.Max(wa.Top + margin, wa.Bottom - Height - margin));
-        Location = new Point(x, y);
+        if (_pinned && _savedLocation is Point saved)
+        {
+            // Keep the desktop plaque anchored at its saved top-left position while switching pages.
+            Location = ClampToWorkingArea(saved);
+        }
+        else
+        {
+            Rectangle wa = screen.WorkingArea;
+            int margin = Math.Max(1, SP(4));
+            int x = oldBounds.Right - Width;
+            int y = oldBounds.Bottom - Height;
+            x = Math.Clamp(x, wa.Left + margin, Math.Max(wa.Left + margin, wa.Right - Width - margin));
+            y = Math.Clamp(y, wa.Top + margin, Math.Max(wa.Top + margin, wa.Bottom - Height - margin));
+            Location = new Point(x, y);
+        }
 
         Invalidate();
     }
@@ -440,21 +540,83 @@ internal sealed class MonitorPanel : Form
         Invalidate();
     }
 
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        _suppressClick = false;
+        if (e.Button == MouseButtons.Left && HitTest(e.Location) == HoverTarget.None)
+        {
+            // Drag the panel by its background/header. Works for the pinned desktop plaque,
+            // and also lets the user position the panel before pinning it.
+            _dragging = true;
+            _dragMoved = false;
+            _dragStartCursor = Cursor.Position;
+            _dragStartLocation = Location;
+            Capture = true;
+        }
+    }
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (_dragging)
+        {
+            Point current = Cursor.Position;
+            int dx = current.X - _dragStartCursor.X;
+            int dy = current.Y - _dragStartCursor.Y;
+            if (dx != 0 || dy != 0)
+            {
+                _dragMoved = true;
+                Location = ClampToWorkingArea(new Point(_dragStartLocation.X + dx, _dragStartLocation.Y + dy));
+            }
+
+            return;
+        }
+
         SetHover(HitTest(e.Location));
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (!_dragging || e.Button != MouseButtons.Left)
+        {
+            return;
+        }
+
+        _dragging = false;
+        Capture = false;
+        if (_dragMoved)
+        {
+            _suppressClick = true;
+            _hover = HoverTarget.None;
+            Cursor = Cursors.Default;
+            if (_pinned && _page == PanelPage.Main)
+            {
+                _savedLocation = Location;
+                LocationCommitted?.Invoke(Location);
+            }
+        }
     }
 
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
-        SetHover(HoverTarget.None);
+        if (!_dragging)
+        {
+            SetHover(HoverTarget.None);
+        }
     }
 
     protected override void OnMouseClick(MouseEventArgs e)
     {
         base.OnMouseClick(e);
+        if (_suppressClick)
+        {
+            _suppressClick = false;
+            return;
+        }
+
         if (e.Button != MouseButtons.Left)
         {
             return;
@@ -802,7 +964,7 @@ internal sealed class MonitorPanel : Form
             ("Загрузка ЦП — системный таймер Windows", Theme.AccentCpu),
             ("Загрузка ГП — счётчик GPU Engine (PDH)", Theme.AccentGpu),
             ("Температура ГП — D3DKMT (драйвер)", Theme.AccentGpu),
-            ("Температура ЦП — PawnIO (MSR, только Intel)", Theme.AccentCpu),
+            ("Температура ЦП — PawnIO (Intel MSR, AMD SMN)", Theme.AccentCpu),
         };
 
         float rowY = 63f;
@@ -836,7 +998,7 @@ internal sealed class MonitorPanel : Form
 
         string[] bodyLines =
         {
-            "Температуру ядра Intel отдаёт драйвер (MSR).",
+            "Температуру ЦП отдаёт драйвер (MSR/SMN).",
             "TrayMonitor читает её через PawnIO и сам",
             "ничего не ставит. Без PawnIO будет «—».",
         };

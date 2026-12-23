@@ -66,6 +66,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem _miInterval2;
     private readonly ToolStripMenuItem _miInterval5;
     private readonly ToolStripMenuItem _miPin;
+    private readonly ToolStripMenuItem _miTopMost;
+    private readonly ToolStripMenuItem _miOpacity100;
+    private readonly ToolStripMenuItem _miOpacity90;
+    private readonly ToolStripMenuItem _miOpacity80;
+    private readonly ToolStripMenuItem _miOpacity70;
+    private readonly ToolStripMenuItem _miOpacity60;
+    private readonly ToolStripMenuItem _miOpacity50;
     private readonly ToolStripMenuItem _miAutostart;
 
     private readonly TraySlot _cpuSlot;
@@ -82,8 +89,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _settings = AppSettings.Load();
         Autostart.MigrateRunEntryToTask();
         _sensors = new SensorService(_settings.UpdateIntervalMs);
-        _panel = new MonitorPanel(_sensors.Current, _settings.Pinned);
+        Point? savedPanelLocation = _settings.PanelX is int panelX && _settings.PanelY is int panelY
+            ? new Point(panelX, panelY)
+            : null;
+        _panel = new MonitorPanel(
+            _sensors.Current,
+            _settings.Pinned,
+            _settings.PanelOpacityPercent,
+            _settings.PanelTopMost,
+            savedPanelLocation);
         _panel.PinnedChanged += OnPanelPinnedChanged;
+        _panel.LocationCommitted += OnPanelLocationCommitted;
         _ = _panel.Handle; // create the handle now so second-instance notifications can be queued
 
         ToolStripManager.Renderer = new DarkMenuRenderer();
@@ -130,8 +146,27 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _menu.Items.Add(MakeSeparator());
 
-        _miPin = MakeItem("Закрепить панель", (_, _) => TogglePinFromMenu());
+        _miPin = MakeItem("Плашка на рабочем столе", (_, _) => TogglePinFromMenu());
         _menu.Items.Add(_miPin);
+
+        _miTopMost = MakeItem("Поверх всех окон", (_, _) => ToggleTopMost());
+        _menu.Items.Add(_miTopMost);
+
+        _miOpacity100 = MakeRadio("100%", () => SetPanelOpacity(100));
+        _miOpacity90 = MakeRadio("90%", () => SetPanelOpacity(90));
+        _miOpacity80 = MakeRadio("80%", () => SetPanelOpacity(80));
+        _miOpacity70 = MakeRadio("70%", () => SetPanelOpacity(70));
+        _miOpacity60 = MakeRadio("60%", () => SetPanelOpacity(60));
+        _miOpacity50 = MakeRadio("50%", () => SetPanelOpacity(50));
+        var opacitySubmenu = MakeSubmenu(
+            "Прозрачность",
+            _miOpacity100,
+            _miOpacity90,
+            _miOpacity80,
+            _miOpacity70,
+            _miOpacity60,
+            _miOpacity50);
+        _menu.Items.Add(opacitySubmenu);
 
         _miAutostart = MakeItem("Запускать при входе в Windows", (_, _) => ToggleAutostart());
         _menu.Items.Add(_miAutostart);
@@ -411,6 +446,36 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void OnPanelPinnedChanged(bool pinned)
     {
         _settings.Pinned = pinned;
+        if (pinned && _panel.Visible)
+        {
+            _settings.PanelX = _panel.Left;
+            _settings.PanelY = _panel.Top;
+            _panel.SavedLocation = _panel.Location;
+        }
+
+        _settings.Save();
+        SyncMenuChecks();
+    }
+
+    private void OnPanelLocationCommitted(Point location)
+    {
+        _settings.PanelX = location.X;
+        _settings.PanelY = location.Y;
+        _settings.Save();
+    }
+
+    private void ToggleTopMost()
+    {
+        _settings.PanelTopMost = !_settings.PanelTopMost;
+        _panel.AlwaysOnTop = _settings.PanelTopMost;
+        _settings.Save();
+        SyncMenuChecks();
+    }
+
+    private void SetPanelOpacity(int percent)
+    {
+        _settings.PanelOpacityPercent = percent;
+        _panel.OpacityPercent = percent;
         _settings.Save();
         SyncMenuChecks();
     }
@@ -483,6 +548,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _miInterval5.Checked = _settings.UpdateIntervalMs == 5000;
 
         _miPin.Checked = _panel.Pinned;
+        _miTopMost.Checked = _settings.PanelTopMost;
+        _miOpacity100.Checked = _settings.PanelOpacityPercent == 100;
+        _miOpacity90.Checked = _settings.PanelOpacityPercent == 90;
+        _miOpacity80.Checked = _settings.PanelOpacityPercent == 80;
+        _miOpacity70.Checked = _settings.PanelOpacityPercent == 70;
+        _miOpacity60.Checked = _settings.PanelOpacityPercent == 60;
+        _miOpacity50.Checked = _settings.PanelOpacityPercent == 50;
         _miAutostart.Checked = Autostart.IsEnabled();
     }
 
@@ -571,7 +643,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         try { _menu.Dispose(); } catch { /* ignore */ }
         _menuFont.Dispose();
 
-        try { _panel.PinnedChanged -= OnPanelPinnedChanged; _panel.Dispose(); } catch { /* ignore */ }
+        try { _panel.PinnedChanged -= OnPanelPinnedChanged; _panel.LocationCommitted -= OnPanelLocationCommitted; _panel.Dispose(); } catch { /* ignore */ }
         try { _sensors.Dispose(); } catch { /* ignore */ }
 
         _stopListenerEvent.Dispose();
