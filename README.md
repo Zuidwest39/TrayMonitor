@@ -141,6 +141,11 @@ TrayMonitor сам ничего не устанавливает в систем�
 | Название ЦП, семейство | Реестр (`ProcessorNameString`) и CPUID | Строка названия аккуратно сокращается; вендор/семейство/модель определяются через CPUID для выбора модуля PawnIO. |
 | Температура ЦП | PawnIO + официальные модули `IntelMSR.bin`, `AMDFamily17.bin`, `AMDFamily10.bin`, `AMDFamily0F.bin` | Единственный источник температуры ЦП; Intel и AMD (Family 0Fh, 10h–16h, 17h–1Ah); нужны права администратора. См. раздел выше. |
 
+В удалённом сеансе RDP DXGI может перечислять одновременно физический GPU и дублирующий
+indirect-display адаптер с тем же именем и объёмом VRAM, но с другим LUID. TrayMonitor выбирает для
+счётчиков PDH тот LUID, которому реально принадлежат экземпляры `GPU Engine` / `GPU Adapter Memory`,
+и переоткрывает D3DKMT по этому LUID — поэтому загрузка ГП и VRAM в RDP не обнуляются.
+
 Сам TrayMonitor не устанавливает драйверы и службы и не запускает сторонние процессы. PawnIO ставится
 отдельным скриптом `install-pawnio.ps1` (с подтверждением UAC) и не входит в состав exe; сторонних
 NuGet-библиотек нет — только .NET BCL и системные Win32 API.
@@ -148,14 +153,14 @@ NuGet-библиотек нет — только .NET BCL и системные 
 
 ## Запуск
 
-Готовая сборка лежит в папке **`dist`**: компактный framework-dependent single-file exe (около **0,32 МиБ**),
+Готовая сборка лежит в папке **`dist`**: компактный framework-dependent single-file exe (около **0,33 МиБ**),
 которому нужен установленный **.NET 10 Desktop Runtime (x64)** (на этом ПК он есть — 10.0.16).
 Если .NET 10 на целевом ПК нет, соберите самодостаточный вариант: `.\build.ps1 -SelfContained`
 (папка `dist-selfcontained`, около 47 МБ, .NET не требуется).
 
 ```text
 dist/
-├─ TrayMonitor.exe          приложение (single-file, ~0,32 МиБ; нужен .NET 10 Desktop Runtime x64)
+├─ TrayMonitor.exe          приложение (single-file, ~0,33 МиБ; нужен .NET 10 Desktop Runtime x64)
 ├─ install-pawnio.ps1       установка PawnIO 2.2.0 (UAC, проверка SHA-256 и подписи)
 └─ PawnIo/
    ├─ IntelMSR.bin          Intel MSR (DTS)
@@ -274,7 +279,7 @@ Summary:
 
 ```powershell
 cd TrayMonitor
-.\build.ps1                  # компактный framework-dependent exe (~0,32 МиБ) в dist
+.\build.ps1                  # компактный framework-dependent exe (~0,33 МиБ) в dist
 .\build.ps1 -SelfContained   # самодостаточный exe (~47 МБ, без зависимости от .NET) в dist-selfcontained
 ```
 
@@ -282,22 +287,22 @@ cd TrayMonitor
 
 ### Почему exe занимает ~47 МБ (и как сделать его маленьким)
 
-Основной `dist\TrayMonitor.exe` — **framework-dependent single-file**: **338 665 байт (≈ 0,32 МиБ)**.
+Основной `dist\TrayMonitor.exe` — **framework-dependent single-file**: **342 761 байт (≈ 0,33 МиБ)**.
 Он содержит только код TrayMonitor и использует установленный в системе **.NET 10 Desktop Runtime (x64)**.
 На этом ПК он есть (10.0.16), поэтому `dist` работает сразу. Модули `PawnIo\*.bin` и скрипт установки лежат
 рядом и в exe не входят. Сторонних NuGet-пакетов нет.
 
 Если собрать самодостаточный вариант (`.\build.ps1 -SelfContained`), в exe упаковывается весь .NET-рантайм
-и WinForms, поэтому он весит 46,95 МиБ (49 230 411 байт) — зато не требует установленного .NET.
+и WinForms, поэтому он весит 46,95 МиБ (49 232 205 байт) — зато не требует установленного .NET.
 
 | Вариант | Размер `TrayMonitor.exe` | Что внутри / условие |
 | --- | ---: | --- |
-| **Основной `dist`**: framework-dependent, single-file | **338 665 байт ≈ 0,32 МиБ** | Код TrayMonitor; нужен .NET 10 Desktop Runtime x64 |
-| Self-contained, single-file, сжатый (`-SelfContained`) | 46,95 МиБ (49 230 411 байт) | .NET 10 Desktop Runtime + WinForms + код; .NET не нужен |
+| **Основной `dist`**: framework-dependent, single-file | **342 761 байт ≈ 0,33 МиБ** | Код TrayMonitor; нужен .NET 10 Desktop Runtime x64 |
+| Self-contained, single-file, сжатый (`-SelfContained`) | 46,95 МиБ (49 232 205 байт) | .NET 10 Desktop Runtime + WinForms + код; .NET не нужен |
 
 В самодостаточной сборке основной вклад даёт не код утилиты, а рантайм .NET и Windows Forms. Обрезка
 (`PublishTrimmed`) для WinForms официально не поддерживается (SDK выдаёт `NETSDK1175`), а сжатие
-single-file невозможно для framework-dependent сборки (`NETSDK1176`) — но ей оно и не нужно: 0,32 МиБ.
+single-file невозможно для framework-dependent сборки (`NETSDK1176`) — но ей оно и не нужно: 0,33 МиБ.
 
 Ручные команды публикации:
 
@@ -351,7 +356,7 @@ TrayMonitor/
 ├─ tools/make-icon.ps1           генерация app.ico
 ├─ tools/install-pawnio.ps1      установка PawnIO (копируется в dist как install-pawnio.ps1)
 ├─ AGENTS.md                     памятка по проекту
-├─ build.ps1                     публикация: по умолчанию dist (~0,32 МиБ), -SelfContained → dist-selfcontained (~47 МБ)
+├─ build.ps1                     публикация: по умолчанию dist (~0,33 МиБ), -SelfContained → dist-selfcontained (~47 МБ)
 ├─ dist/                         компактная готовая сборка: TrayMonitor.exe, install-pawnio.ps1, PawnIo/
 └─ dist-selfcontained/           самодостаточная сборка (создаётся build.ps1 -SelfContained)
 ```

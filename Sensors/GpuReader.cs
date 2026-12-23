@@ -44,6 +44,7 @@ internal sealed class GpuReader : IDisposable
     private uint _adapterHandle;
     private NativeMethods.LUID _luid;
     private bool _hasAdapter;
+    private bool _hasLuid;
     private bool _disposed;
     private PdhQuery? _loadQuery;
     private PdhQuery? _vramQuery;
@@ -132,63 +133,224 @@ internal sealed class GpuReader : IDisposable
             _adapterHandle = chosenHandle;
             _luid = chosenLuid;
             _hasAdapter = true;
+            _hasLuid = true;
         }
 
-        // DXGI knows the real GPU name (and dedicated VRAM size) even in an RDP session, where
-        // EnumDisplayDevices only reports "Microsoft Remote Display Adapter". Fall back to the display
-        // device string if DXGI is unavailable.
-        DxgiAdapters.AdapterInfo dxgi = DxgiAdapters.GetPreferredAdapter(_hasAdapter ? _luid : null);
-        if (!string.IsNullOrWhiteSpace(dxgi.Name))
-        {
-            Name = CleanGpuName(dxgi.Name);
-        }
-        else if (!string.IsNullOrWhiteSpace(chosenName))
-        {
-            Name = CleanGpuName(chosenName);
-        }
+        // Enumerate DXGI adapters and PDH counter LUIDs first. In an RDP/indirect-display session DXGI
+        // can list both the physical GPU and a duplicate indirect-display adapter with the same name/VRAM
+        // but a different LUID. The HDC-opened adapter is the indirect one; its LUID has no PDH GPU
+        // counters, so GPU load and VRAM usage would stay 0 even though D3DKMT temperature/RPM work.
+        List<DxgiAdapters.AdapterInfo> dxgiAdapters = DxgiAdapters.GetAdapters();
+        _loadQuery = PdhQuery.TryCreate(@"\GPU Engine(*)\Utilization Percentage");
+        _vramQuery = PdhQuery.TryCreate(@"\GPU Adapter Memory(*)\Dedicated Usage");
 
-        // In an RDP/indirect-display session the adapter opened from HDC can point at the virtual display
-        // adapter, whose LUID differs from the physical GPU that owns the performance counters (and whose
-        // perf-data forwarding may be unavailable). DXGI resolves the real hardware adapter and its LUID.
-        // Re-open that physical adapter by LUID so D3DKMT sensors, GPU load and VRAM usage all refer to it.
-        if (dxgi.Luid is { } physicalLuid)
-        {
-            bool sameAdapter = _hasAdapter
-                && _luid.LowPart == physicalLuid.LowPart
-                && _luid.HighPart == physicalLuid.HighPart;
+        Dictionary<(uint High, uint Low), double> vramByLuid = ReadVramUsageByLuid(_vramQuery);
+        HashSet<(uint High, uint Low)> engineLuids = ReadEngineLuids(_loadQuery);
+        List<DxgiAdapters.AdapterInfo> hardware = dxgiAdapters
+            .Where(a => !a.IsSoftware && a.Luid is not null)
+            .ToList();
 
-            if (!sameAdapter)
+        DxgiAdapters.AdapterInfo? matchingDxgi = _hasLuid ? FindByLuid(hardware, _luid) : null;
+        DxgiAdapters.AdapterInfo? target = null;
+
+        if (matchingDxgi is { } match)
+        {
+            // Keep the display adapter while it owns PDH counters. Only when its LUID has no counter
+            // evidence (RDP indirect display) look for a sibling physical adapter with the same identity
+            // that does own the counters.
+            target = match;
+            if (!HasPdhEvidence(match, vramByLuid, engineLuids))
             {
-                if (TryOpenAdapterByLuid(physicalLuid, out uint physicalHandle))
+                List<DxgiAdapters.AdapterInfo> matchingPdh = hardware
+                    .Where(a => SameIdentity(a, match) && HasPdhEvidence(a, vramByLuid, engineLuids))
+                    .ToList();
+                if (matchingPdh.Count > 0)
                 {
-                    if (QueryPerfData(physicalHandle) is not null)
+                    target = ChooseBestPdhCandidate(matchingPdh, vramByLuid, engineLuids);
+                }
+            }
+        }
+        else if (hardware.Count > 0)
+        {
+            List<DxgiAdapters.AdapterInfo> hardwareWithPdh = hardware
+                .Where(a => HasPdhEvidence(a, vramByLuid, engineLuids))
+                .ToList();
+            target = hardwareWithPdh.Count > 0
+                ? ChooseBestPdhCandidate(hardwareWithPdh, vramByLuid, engineLuids)
+                : ChooseByDedicatedMemory(hardware);
+        }
+
+        if (target is { Luid: { } targetLuid } targetAdapter)
+        {
+            bool sameLuid = _hasLuid
+                && _luid.LowPart == targetLuid.LowPart
+                && _luid.HighPart == targetLuid.HighPart;
+            if (!sameLuid || !_hasAdapter)
+            {
+                if (TryOpenAdapterByLuid(targetLuid, out uint targetHandle))
+                {
+                    if (QueryPerfData(targetHandle) is not null)
                     {
                         if (_hasAdapter)
                         {
                             CloseAdapter(_adapterHandle);
                         }
 
-                        _adapterHandle = physicalHandle;
-                        _luid = physicalLuid;
+                        _adapterHandle = targetHandle;
                         _hasAdapter = true;
                     }
                     else
                     {
-                        CloseAdapter(physicalHandle);
-                        // Keep the display adapter handle for sensors, but match counters to the physical GPU.
-                        _luid = physicalLuid;
+                        CloseAdapter(targetHandle);
                     }
                 }
-                else
-                {
-                    _luid = physicalLuid;
-                }
+
+                _luid = targetLuid;
+                _hasLuid = true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(targetAdapter.Name))
+            {
+                Name = CleanGpuName(targetAdapter.Name);
+            }
+
+            _vramTotalBytes = targetAdapter.DedicatedVideoMemoryBytes;
+        }
+        else if (!string.IsNullOrWhiteSpace(chosenName))
+        {
+            Name = CleanGpuName(chosenName);
+        }
+    }
+
+    private static bool SameIdentity(DxgiAdapters.AdapterInfo a, DxgiAdapters.AdapterInfo b) =>
+        a.VendorId == b.VendorId
+        && a.DeviceId == b.DeviceId
+        && a.DedicatedVideoMemoryBytes == b.DedicatedVideoMemoryBytes
+        && string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+
+    private static (uint High, uint Low) LuidKey(NativeMethods.LUID luid) =>
+        (unchecked((uint)luid.HighPart), luid.LowPart);
+
+    private static DxgiAdapters.AdapterInfo? FindByLuid(
+        List<DxgiAdapters.AdapterInfo> adapters,
+        NativeMethods.LUID luid)
+    {
+        foreach (DxgiAdapters.AdapterInfo adapter in adapters)
+        {
+            if (adapter.Luid is { } candidate && candidate.LowPart == luid.LowPart && candidate.HighPart == luid.HighPart)
+            {
+                return adapter;
             }
         }
 
-        _vramTotalBytes = dxgi.DedicatedVideoMemoryBytes;
-        _loadQuery = PdhQuery.TryCreate(@"\GPU Engine(*)\Utilization Percentage");
-        _vramQuery = PdhQuery.TryCreate(@"\GPU Adapter Memory(*)\Dedicated Usage");
+        return null;
+    }
+
+    private static bool HasPdhEvidence(
+        DxgiAdapters.AdapterInfo adapter,
+        Dictionary<(uint High, uint Low), double> vramByLuid,
+        HashSet<(uint High, uint Low)> engineLuids)
+    {
+        if (adapter.Luid is not { } luid)
+        {
+            return false;
+        }
+
+        var key = LuidKey(luid);
+        bool hasVram = vramByLuid.TryGetValue(key, out double usage);
+        return engineLuids.Contains(key) || (hasVram && usage > 0);
+    }
+
+    private static DxgiAdapters.AdapterInfo ChooseBestPdhCandidate(
+        List<DxgiAdapters.AdapterInfo> candidates,
+        Dictionary<(uint High, uint Low), double> vramByLuid,
+        HashSet<(uint High, uint Low)> engineLuids)
+    {
+        DxgiAdapters.AdapterInfo best = candidates[0];
+        int bestScore = -1;
+        double bestUsage = -1;
+
+        foreach (DxgiAdapters.AdapterInfo candidate in candidates)
+        {
+            if (candidate.Luid is not { } luid)
+            {
+                continue;
+            }
+
+            var key = LuidKey(luid);
+            bool hasVram = vramByLuid.TryGetValue(key, out double usage);
+            bool hasEngine = engineLuids.Contains(key);
+            int score = (hasVram ? 2 : 0) + (hasEngine ? 2 : 0) + (hasVram && usage > 0 ? 1 : 0);
+            if (score > bestScore || (score == bestScore && hasVram && usage > bestUsage))
+            {
+                best = candidate;
+                bestScore = score;
+                bestUsage = hasVram ? usage : -1;
+            }
+        }
+
+        return best;
+    }
+
+    private static DxgiAdapters.AdapterInfo ChooseByDedicatedMemory(List<DxgiAdapters.AdapterInfo> adapters)
+    {
+        DxgiAdapters.AdapterInfo best = adapters[0];
+        foreach (DxgiAdapters.AdapterInfo adapter in adapters)
+        {
+            if (adapter.DedicatedVideoMemoryBytes > best.DedicatedVideoMemoryBytes)
+            {
+                best = adapter;
+            }
+        }
+
+        return best;
+    }
+
+    private static Dictionary<(uint High, uint Low), double> ReadVramUsageByLuid(PdhQuery? query)
+    {
+        var result = new Dictionary<(uint High, uint Low), double>();
+        List<(string Instance, double Value)>? items = query?.ReadArray();
+        if (items is null)
+        {
+            return result;
+        }
+
+        foreach (var (instance, value) in items)
+        {
+            if (!double.IsFinite(value) || value < 0)
+            {
+                continue;
+            }
+
+            if (TryParseAdapterLuid(instance, out uint high, out uint low))
+            {
+                var key = (high, low);
+                result.TryGetValue(key, out double sum);
+                result[key] = sum + value;
+            }
+        }
+
+        return result;
+    }
+
+    private static HashSet<(uint High, uint Low)> ReadEngineLuids(PdhQuery? query)
+    {
+        var result = new HashSet<(uint High, uint Low)>();
+        List<(string Instance, double Value)>? items = query?.ReadArray();
+        if (items is null)
+        {
+            return result;
+        }
+
+        foreach (var (instance, _) in items)
+        {
+            if (TryParseEngineKey(instance, out _, out uint high, out uint low))
+            {
+                result.Add((high, low));
+            }
+        }
+
+        return result;
     }
 
     private static string CleanGpuName(string name)
@@ -409,7 +571,7 @@ internal sealed class GpuReader : IDisposable
             }
 
             parsedAny = true;
-            if (!_hasAdapter || (high == adapterHigh && low == _luid.LowPart))
+            if (!_hasLuid || (high == adapterHigh && low == _luid.LowPart))
             {
                 matchedOurAdapter = true;
                 sum += value;
@@ -422,7 +584,7 @@ internal sealed class GpuReader : IDisposable
             return null;
         }
 
-        if (_hasAdapter && !matchedOurAdapter)
+        if (_hasLuid && !matchedOurAdapter)
         {
             // Counter omits an idle adapter -> zero dedicated usage.
             return 0.0;
@@ -509,7 +671,7 @@ internal sealed class GpuReader : IDisposable
 
             parsedAnyInstance = true;
 
-            if (_hasAdapter)
+            if (_hasLuid)
             {
                 uint adapterHigh = unchecked((uint)_luid.HighPart);
                 if (luidHigh != adapterHigh || luidLow != _luid.LowPart)
@@ -530,7 +692,7 @@ internal sealed class GpuReader : IDisposable
             return Math.Clamp(maxSingleItem, 0.0, 100.0);
         }
 
-        if (_hasAdapter && !matchedAnyInstance)
+        if (_hasLuid && !matchedAnyInstance)
         {
             // No active engines for our adapter means it is idle.
             return 0.0;
@@ -618,5 +780,7 @@ internal sealed class GpuReader : IDisposable
             _adapterHandle = 0;
             _hasAdapter = false;
         }
+
+        _hasLuid = false;
     }
 }

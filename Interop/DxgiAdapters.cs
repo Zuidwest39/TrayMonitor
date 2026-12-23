@@ -3,9 +3,9 @@ using System.Runtime.InteropServices;
 namespace TrayMonitor.Interop;
 
 /// <summary>
-/// Minimal DXGI interop used only to obtain the real graphics adapter marketing name (DXGI_ADAPTER_DESC1).
-/// In an RDP session EnumDisplayDevices reports "Microsoft Remote Display Adapter", while DXGI still lists
-/// the physical GPU with its LUID, so the name can be matched to the D3DKMT adapter we read sensors from.
+/// Minimal DXGI interop used to enumerate the display adapters with their names, dedicated video memory
+/// and LUIDs. In an RDP session EnumDisplayDevices reports only "Microsoft Remote Display Adapter",
+/// while DXGI still lists both the physical GPU and the RDP indirect-display adapter.
 /// </summary>
 internal static class DxgiAdapters
 {
@@ -78,30 +78,29 @@ internal static class DxgiAdapters
     private const uint DXGI_ADAPTER_FLAG_SOFTWARE = 0x2;
     private const uint MICROSOFT_VENDOR_ID = 0x1414;
 
-    internal readonly record struct AdapterInfo(string? Name, ulong DedicatedVideoMemoryBytes, NativeMethods.LUID? Luid);
+    internal readonly record struct AdapterInfo(
+        string? Name,
+        ulong DedicatedVideoMemoryBytes,
+        NativeMethods.LUID? Luid,
+        uint VendorId,
+        uint DeviceId,
+        bool IsSoftware);
 
     [DllImport("dxgi.dll")]
     private static extern int CreateDXGIFactory1(ref Guid riid, out IDXGIFactory1 factory);
 
-    /// <summary>
-    /// Returns the DXGI description and dedicated video memory of the hardware adapter matching
-    /// <paramref name="luid"/>; otherwise the hardware adapter with the most dedicated video memory.
-    /// </summary>
-    public static AdapterInfo GetPreferredAdapter(NativeMethods.LUID? luid)
+    /// <summary>Enumerates all DXGI adapters in enumeration order (hardware and software).</summary>
+    public static List<AdapterInfo> GetAdapters()
     {
+        var adapters = new List<AdapterInfo>();
         IDXGIFactory1? factory = null;
         try
         {
             Guid factoryId = new("770aae78-f26f-4dba-a829-253c83d1b387");
             if (CreateDXGIFactory1(ref factoryId, out factory) != 0 || factory is null)
             {
-                return default;
+                return adapters;
             }
-
-            AdapterInfo matchedHardware = default;
-            AdapterInfo matchedAny = default;
-            AdapterInfo bestHardware = default;
-            ulong bestDedicatedMemory = 0;
 
             for (uint index = 0; index < 32; index++)
             {
@@ -122,28 +121,13 @@ internal static class DxgiAdapters
                     ulong dedicated = software ? 0UL : desc.DedicatedVideoMemory.ToUInt64();
                     uint adapterLow = unchecked((uint)desc.AdapterLuid);
                     int adapterHigh = unchecked((int)(desc.AdapterLuid >> 32));
-                    var info = new AdapterInfo(
+                    adapters.Add(new AdapterInfo(
                         desc.Description,
                         dedicated,
-                        new NativeMethods.LUID { LowPart = adapterLow, HighPart = adapterHigh });
-
-                    if (luid is { } wanted)
-                    {
-                        if (adapterLow == wanted.LowPart && adapterHigh == wanted.HighPart)
-                        {
-                            matchedAny = info;
-                            if (!software)
-                            {
-                                matchedHardware = info;
-                            }
-                        }
-                    }
-
-                    if (!software && (bestHardware.Name is null || dedicated > bestDedicatedMemory))
-                    {
-                        bestHardware = info;
-                        bestDedicatedMemory = dedicated;
-                    }
+                        new NativeMethods.LUID { LowPart = adapterLow, HighPart = adapterHigh },
+                        desc.VendorId,
+                        desc.DeviceId,
+                        software));
                 }
                 catch
                 {
@@ -157,22 +141,10 @@ internal static class DxgiAdapters
                     }
                 }
             }
-
-            if (matchedHardware.Name is not null)
-            {
-                return matchedHardware;
-            }
-
-            if (bestHardware.Name is not null)
-            {
-                return bestHardware;
-            }
-
-            return matchedAny;
         }
         catch
         {
-            return default;
+            // DXGI is optional; the caller keeps the display-device name and no DXGI-only data.
         }
         finally
         {
@@ -181,5 +153,7 @@ internal static class DxgiAdapters
                 try { Marshal.FinalReleaseComObject(factory); } catch { /* ignore */ }
             }
         }
+
+        return adapters;
     }
 }
