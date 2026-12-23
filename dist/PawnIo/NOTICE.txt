@@ -1,0 +1,16 @@
+PawnIO module: IntelMSR.bin
+===========================
+
+Source:   https://github.com/namazso/PawnIO.Modules
+Release:  0.2.12 (2026-11-17)
+File:     https://github.com/namazso/PawnIO.Modules/releases/download/0.2.12/release_0_2_12.zip
+SHA-256:  30A5A302283DE1E080DFEE99E686ECA91D7E53E911095CB91A320FB961F1CE12
+License:  GNU Lesser General Public License v2.1 or later (see COPYING in this folder)
+Author:   namazso <admin@namazso.eu> and contributors
+
+IntelMSR.bin is an unmodified, signed official module. It exposes read-only access to a small allow-list
+of Intel MSRs (including IA32_THERM_STATUS 0x19C and IA32_TEMPERATURE_TARGET 0x1A2) to PawnIO.
+
+TrayMonitor loads this file into the installed PawnIO driver (https://pawnio.eu) and calls its
+"ioctl_read_msr" function through the documented PawnIO device IOCTL interface. PawnIO itself is
+not bundled with TrayMonitor and must be installed separately.
