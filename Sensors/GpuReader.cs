@@ -36,7 +36,7 @@ internal sealed class GpuReader : IDisposable
     private const uint DISPLAY_DEVICE_PRIMARY_DEVICE = 0x00000004;
     private const int PerfDataBufferSize = 64;
 
-    // "Radeon RX590" -> "Radeon RX 590", "GeForce GTX1660" -> "GeForce GTX 1660"
+    // Insert a space between a series prefix and digits, e.g. "Series1234" -> "Series 1234".
     private static readonly Regex SeriesDigitsRegex = new(
         @"\b(RX|GTX|RTX|GTS|GT|MX|HD)(\d{3,4})\b",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

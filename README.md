@@ -107,12 +107,6 @@ TrayMonitor сам ничего не устанавливает в систем�
 показывается `—` / `н/д`, а в трее `--`. Подробности и текущие источники — по кнопке **ⓘ** в заголовке панели
 (или «О датчиках…» в меню значка).
 
-> **На ПК, где готовилась утилита** (Intel Xeon E5-2666 v3, AMD Radeon RX 590 GME, Windows 10 19045),
-> PawnIO 2.2.0 установлен через `install-pawnio.ps1`, поэтому TrayMonitor читает DTS напрямую
-> (источник `PawnIO`, около 30–35 °C в простое).
-> AMD-путь собран по официальным модулям PawnIO.Modules и логике LibreHardwareMonitor / Linux `k10temp`;
-> на этом Intel-ПК проверен Intel-путь, а AMD-путь нужно проверить на машине с AMD (см. ниже).
-
 ### Проверка на AMD
 
 1. Скопируйте папку `dist` целиком (с новыми модулями `AMDFamily*.bin` в `PawnIo\`).
@@ -161,7 +155,7 @@ NuGet-библиотек нет — только .NET BCL и системные 
 ## Запуск
 
 Готовая сборка лежит в папке **`dist`**: компактный framework-dependent single-file exe (около **0,33 МиБ**),
-которому нужен установленный **.NET 10 Desktop Runtime (x64)** (на этом ПК он есть — 10.0.16).
+которому нужен установленный **.NET 10 Desktop Runtime (x64)**.
 Если .NET 10 на целевом ПК нет, соберите самодостаточный вариант: `.\build.ps1 -SelfContained`
 (папка `dist-selfcontained`, около 47 МБ, .NET не требуется).
 
@@ -233,17 +227,17 @@ dist/
 | `TrayMonitor.exe --probe 5 --out report.txt` | То же, но записать отчёт в файл (удобно при запуске из Проводника). |
 | `.\install-pawnio.ps1` (из `dist`) | Установить/проверить PawnIO 2.2.0 (запрос UAC, проверка хеша и подписи). |
 
-Пример `--probe` на тестовом ПК (запуск от имени администратора, PawnIO 2.2.0, Intel Xeon):
+Пример вывода `--probe` (запуск от имени администратора, PawnIO 2.2.0):
 
 ```text
-[02:33:43.874] CPU load=3.7% temp=33.0 C source=PawnIO | GPU load=7.3% temp=24.0 C fan=1369 rpm source=D3DKMT | RAM=26.3% VRAM=5.4%
-[02:33:44.859] CPU load=13.4% temp=35.0 C source=PawnIO | GPU load=10.7% temp=24.0 C fan=1372 rpm source=D3DKMT | RAM=26.3% VRAM=5.4%
+[12:00:00.000] CPU load=3.7% temp=33.0 C source=PawnIO | GPU load=7.3% temp=24.0 C fan=1369 rpm source=D3DKMT | RAM=26.3% VRAM=5.4%
+[12:00:01.000] CPU load=13.4% temp=35.0 C source=PawnIO | GPU load=10.7% temp=24.0 C fan=1372 rpm source=D3DKMT | RAM=26.3% VRAM=5.4%
 ...
 Summary:
-  CPU: Intel Xeon E5-2666 v3 | load 10.3% | temp 33.0 C (PawnIO)
-  GPU: AMD Radeon RX 590 GME | load 9.3% | temp 23.0 C (D3DKMT) | fan 1371 rpm
-  RAM: 16.8 / 63.8 GiB used (26.3%)
-  VRAM: 0.4 / 8.0 GiB used (5.4%)
+  CPU: <модель процессора> | load 10.3% | temp 33.0 C (PawnIO)
+  GPU: <модель видеокарты> | load 9.3% | temp 23.0 C (D3DKMT) | fan 1371 rpm
+  RAM: <использовано> / <всего> GiB used (26.3%)
+  VRAM: <использовано> / <всего> GiB used (5.4%)
 ```
 
 На AMD Ryzen источник в отчёте будет выглядеть, например, так:
@@ -296,8 +290,7 @@ cd TrayMonitor
 
 Основной `dist\TrayMonitor.exe` — **framework-dependent single-file**: **345 833 байт (≈ 0,33 МиБ)**.
 Он содержит только код TrayMonitor и использует установленный в системе **.NET 10 Desktop Runtime (x64)**.
-На этом ПК он есть (10.0.16), поэтому `dist` работает сразу. Модули `PawnIo\*.bin` и скрипт установки лежат
-рядом и в exe не входят. Сторонних NuGet-пакетов нет.
+Модули `PawnIo\*.bin` и скрипт установки лежат рядом и в exe не входят. Сторонних NuGet-пакетов нет.
 
 Если собрать самодостаточный вариант (`.\build.ps1 -SelfContained`), в exe упаковывается весь .NET-рантайм
 и WinForms, поэтому он весит 46,95 МиБ (49 233 854 байт) — зато не требует установленного .NET.
