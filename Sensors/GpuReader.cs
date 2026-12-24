@@ -475,7 +475,9 @@ internal sealed class GpuReader : IDisposable
                 tempC = perf.Temperature / 10.0;
             }
 
-            int? fanRpm = perf.FanRPM is > 0 and <= 20_000 ? (int)perf.FanRPM : null;
+            // 0 is a valid reading (stopped fan / zero-RPM mode) and is shown as "нет вращения".
+            // Only clearly out-of-range values are treated as unavailable (no chip).
+            int? fanRpm = perf.FanRPM <= 20_000 ? (int)perf.FanRPM : null;
             return new PerfResult { TempC = tempC, FanRpm = fanRpm };
         }
         catch

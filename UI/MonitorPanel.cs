@@ -852,12 +852,12 @@ internal sealed class MonitorPanel : Form
     }
 
     /// <summary>
-    /// Small pill placed right after the card title (GPU card only): "1368 об/мин".
-    /// Width is measured from the fonts so the chip never reaches the temperature block.
+    /// Small pill placed right after the card title (GPU card only): "1368 об/мин" or "нет вращения"
+    /// for a valid zero reading. Width is measured from the fonts so the chip never reaches the temperature block.
     /// </summary>
     private void DrawFanChip(Graphics g, string title, float innerX, float innerRight, float cardY, int? fanRpm)
     {
-        if (fanRpm is null || fanRpm.Value <= 0)
+        if (fanRpm is null || fanRpm.Value < 0)
         {
             return;
         }
@@ -869,7 +869,7 @@ internal sealed class MonitorPanel : Form
         const float tempReserve = 60f;
 
         float titleWidth = TextRenderer.MeasureText(g, title, _fontCardTitle, new Size(2000, 200), tight).Width / _paintScale;
-        string text = $"{fanRpm.Value} об/мин";
+        string text = fanRpm.Value == 0 ? "нет вращения" : $"{fanRpm.Value} об/мин";
         float textWidth = TextRenderer.MeasureText(g, text, _fontFan, new Size(2000, 200), tight).Width / _paintScale;
         float chipX = innerX + 12f + titleWidth + titleGap;
         float chipWidth = textWidth + padX * 2f;
@@ -1223,7 +1223,7 @@ internal sealed class MonitorPanel : Form
             gpuSource = _snapshot.GpuTempSource ?? "D3DKMT";
             if (_snapshot.GpuFanRpm is int rpm)
             {
-                gpuSource += $" · {rpm} об/мин";
+                gpuSource += rpm <= 0 ? " · нет вращения" : $" · {rpm} об/мин";
             }
         }
         else
