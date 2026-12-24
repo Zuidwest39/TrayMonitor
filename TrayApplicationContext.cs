@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Windows.Forms;
+using TrayMonitor.Notifications;
 using TrayMonitor.Sensors;
 using TrayMonitor.UI;
 
@@ -45,6 +46,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private readonly AppSettings _settings;
     private readonly SensorService _sensors;
+    private readonly FanAlertService _fanAlert = new();
     private readonly MonitorPanel _panel;
     private readonly ContextMenuStrip _menu;
     private readonly Font _menuFont;
@@ -73,6 +75,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem _miOpacity70;
     private readonly ToolStripMenuItem _miOpacity60;
     private readonly ToolStripMenuItem _miOpacity50;
+    private readonly ToolStripMenuItem _miFanAlertEnabled;
+    private readonly ToolStripMenuItem _miFanAlertSettings;
     private readonly ToolStripMenuItem _miAutostart;
 
     private readonly TraySlot _cpuSlot;
@@ -87,6 +91,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _exitRequestEvent = exitRequestEvent;
         _startedByAutostart = startedByAutostart;
         _settings = AppSettings.Load();
+        _fanAlert.UpdateConfig(FanAlertConfig.FromSettings(_settings));
         Autostart.MigrateRunEntryToTask();
         _sensors = new SensorService(_settings.UpdateIntervalMs);
         Point? savedPanelLocation = _settings.PanelX is int panelX && _settings.PanelY is int panelY
@@ -167,6 +172,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _miOpacity60,
             _miOpacity50);
         _menu.Items.Add(opacitySubmenu);
+
+        _miFanAlertEnabled = MakeItem("Оповещать, если вентилятор остановлен", (_, _) => ToggleFanAlert());
+        _menu.Items.Add(_miFanAlertEnabled);
+
+        _miFanAlertSettings = MakeItem("Email для оповещения…", (_, _) => OpenFanAlertSettings());
+        _menu.Items.Add(_miFanAlertSettings);
 
         _miAutostart = MakeItem("Запускать при входе в Windows", (_, _) => ToggleAutostart());
         _menu.Items.Add(_miAutostart);
@@ -268,6 +279,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _lastSnapshot = snapshot;
         UpdateTray(snapshot);
         _panel.UpdateSnapshot(snapshot);
+        _fanAlert.Observe(snapshot);
     }
 
     private void UpdateTray(SensorSnapshot snapshot)
@@ -480,6 +492,57 @@ internal sealed class TrayApplicationContext : ApplicationContext
         SyncMenuChecks();
     }
 
+    private void ToggleFanAlert()
+    {
+        if (_settings.FanAlertEnabled)
+        {
+            _settings.FanAlertEnabled = false;
+            _settings.Save();
+            _fanAlert.UpdateConfig(FanAlertConfig.FromSettings(_settings));
+            SyncMenuChecks();
+            return;
+        }
+
+        FanAlertConfig current = FanAlertConfig.FromSettings(_settings);
+        if (!current.IsConfigured)
+        {
+            OpenFanAlertSettings(enableOnSave: true);
+            return;
+        }
+
+        _settings.FanAlertEnabled = true;
+        _settings.Save();
+        _fanAlert.UpdateConfig(FanAlertConfig.FromSettings(_settings));
+        SyncMenuChecks();
+    }
+
+    private void OpenFanAlertSettings(bool enableOnSave = false)
+    {
+        FanAlertConfig initial = FanAlertConfig.FromSettings(_settings);
+        if (enableOnSave)
+        {
+            initial = initial with { Enabled = true };
+        }
+
+        using var form = new FanAlertSettingsForm(initial);
+        if (form.ShowDialog() != DialogResult.OK)
+        {
+            return;
+        }
+
+        FanAlertConfig result = form.Result;
+        _settings.FanAlertEnabled = result.Enabled;
+        _settings.FanAlertEmail = result.RecipientEmail;
+        _settings.SmtpHost = result.SmtpHost;
+        _settings.SmtpPort = result.SmtpPort;
+        _settings.SmtpUseSsl = result.UseSsl;
+        _settings.SmtpUser = result.SmtpUser;
+        _settings.SmtpPasswordProtected = SecretProtector.Protect(result.Password);
+        _settings.Save();
+        _fanAlert.UpdateConfig(FanAlertConfig.FromSettings(_settings));
+        SyncMenuChecks();
+    }
+
     private void TogglePinFromMenu()
     {
         bool newValue = !_panel.Pinned;
@@ -555,6 +618,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _miOpacity70.Checked = _settings.PanelOpacityPercent == 70;
         _miOpacity60.Checked = _settings.PanelOpacityPercent == 60;
         _miOpacity50.Checked = _settings.PanelOpacityPercent == 50;
+        _miFanAlertEnabled.Checked = _settings.FanAlertEnabled;
         _miAutostart.Checked = Autostart.IsEnabled();
     }
 
@@ -645,6 +709,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         try { _panel.PinnedChanged -= OnPanelPinnedChanged; _panel.LocationCommitted -= OnPanelLocationCommitted; _panel.Dispose(); } catch { /* ignore */ }
         try { _sensors.Dispose(); } catch { /* ignore */ }
+        try { _fanAlert.Dispose(); } catch { /* ignore */ }
 
         _stopListenerEvent.Dispose();
     }

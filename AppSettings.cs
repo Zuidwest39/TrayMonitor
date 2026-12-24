@@ -17,7 +17,8 @@ internal sealed class AppSettings
 {
     // Version 2 introduced the default two-icon tray mode (CPU + GPU temperature) and the compact panel.
     // Version 3 adds the desktop panel settings (position, opacity, always-on-top).
-    private const int CurrentVersion = 3;
+    // Version 4 adds fan-stopped email notification and SMTP settings.
+    private const int CurrentVersion = 4;
 
     public int? Version { get; set; }
 
@@ -36,6 +37,20 @@ internal sealed class AppSettings
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? PanelY { get; set; }
+
+    public bool FanAlertEnabled { get; set; }
+
+    public string FanAlertEmail { get; set; } = string.Empty;
+
+    public string SmtpHost { get; set; } = string.Empty;
+
+    public int SmtpPort { get; set; } = 587;
+
+    public bool SmtpUseSsl { get; set; } = true;
+
+    public string SmtpUser { get; set; } = string.Empty;
+
+    public string SmtpPasswordProtected { get; set; } = string.Empty;
 
     [JsonIgnore]
     public static string SettingsDirectory =>
@@ -109,6 +124,15 @@ internal sealed class AppSettings
         {
             PanelX = null;
             PanelY = null;
+        }
+
+        FanAlertEmail = (FanAlertEmail ?? string.Empty).Trim();
+        SmtpHost = (SmtpHost ?? string.Empty).Trim();
+        SmtpUser = (SmtpUser ?? string.Empty).Trim();
+        SmtpPasswordProtected ??= string.Empty;
+        if (SmtpPort is < 1 or > 65535)
+        {
+            SmtpPort = 587;
         }
     }
 
