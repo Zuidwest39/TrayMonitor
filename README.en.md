@@ -18,14 +18,16 @@ logon task with highest privileges, so it starts without a UAC prompt.
   “About sensors” page (280×338 px).
 - **Bar icons:** each bar has its own vector icon in the metric color: blue CPU chip, green RAM module,
   violet graphics card with fan, orange VRAM chip with 2×2 cells.
-- **TempPanel:** the pin button in the header or **“TempPanel”** in the tray menu pins the panel as an
-  independent desktop panel. It does not hide when clicking elsewhere, can be dragged by its header/background
-  to any place (including another monitor), and its position is remembered between runs. A pinned TempPanel
-  also opens automatically at startup when autostart is enabled.
+- **TempPanel:** the pin button in the header or **“TempPanel”** in the tray menu pins the panel and remembers
+  its position. The panel can be dragged by its header/background to any place (including another monitor);
+  the pinned position is saved between runs.
+- **Always visible:** while the application is running, the panel never hides or collapses — not when clicking
+  another window or the desktop, not on `Esc`, and not when clicking a tray icon (which only brings the panel
+  to the front). If Windows/Explorer hides or minimizes the window (Show Desktop, RDP reconnect, etc.), the
+  app automatically shows the panel again. The close button in the header and `Alt+F4` exit the whole app.
 - **Opacity:** tray menu → **“Opacity”** — 100, 90, 80, 70, 60 or 50 %.
-- **Always on top:** while enabled (`TopMost`), the panel stays above other windows and does not hide when
-  another window or the desktop is clicked. If disabled (and TempPanel is not pinned), the panel hides on
-  focus loss like a regular popup.
+- **Always on top:** while enabled (`TopMost`), the panel stays above other windows. If disabled, it can be
+  covered by other windows, but it keeps running and stays visible.
 - **GPU fan speed:** compact capsule `1368 rpm` in the Graphics card header, right after the title.
   At zero RPM it shows **`no rotation`**; if the driver does not report RPM, no capsule is shown.
 - **Fan-stopped email alert (optional, off by default):** when GPU fan RPM is 0, sends an email to the
@@ -164,11 +166,12 @@ Portable runs directly from `dist` are also possible.
 2. Run `TrayMonitor.exe` — the panel appears in the bottom-right corner above the taskbar and two icons
    appear in the tray (blue CPU, violet GPU). With PawnIO installed Windows shows a UAC prompt; if declined,
    CPU temperature shows `—` while other metrics work.
-3. **Left-click a tray icon** — show/hide the panel.
+3. **Left-click a tray icon** — bring the panel to the front (the panel always stays visible).
 4. **Right-click a tray icon** — settings menu and Exit.
-5. **TempPanel:** click the pin button in the panel header or choose “TempPanel” in the menu. Drag the pinned
-   panel by its header/background; its position is saved. The close button hides the panel and unpins it;
-   `Esc` hides the panel. Full exit — **menu → Exit**.
+5. **TempPanel:** click the pin button in the panel header or choose “TempPanel” in the menu to remember its
+   position; drag the panel by its header/background. The panel never hides or collapses while the app is
+   running; `Esc` on the About sensors page goes back. The close button in the header or **menu → Exit**
+   terminates the whole application.
 6. If only one of the two tray icons is visible, Windows auto-hides tray icons into the `^` overflow; drag the
    blue CPU icon out of `^` once (stable IDs: CPU = 1, GPU = 2) or enable “Always show all icons in the
    notification area” in Windows Settings.
@@ -178,9 +181,10 @@ Portable runs directly from `dist` are also possible.
 - **Open panel** — show the panel.
 - **Tray icon** — tray metric; default is two icons: blue CPU and violet GPU temperature.
 - **Update interval** — 1, 2 or 5 seconds.
-- **TempPanel** — pin as an independent desktop panel: stays visible on focus loss, draggable, position saved.
-- **Always on top** — panel stays above other windows and does not hide when clicking elsewhere. If disabled
-  and TempPanel is off, the panel behaves as a popup and hides on outside click.
+- **TempPanel** — pin the panel and remember its position between runs; drag it by the header/background.
+  The panel is always visible while the app is running.
+- **Always on top** — panel stays above other windows (`TopMost`). If disabled, it can be covered by other
+  windows, but never hides.
 - **Opacity** — 100 %, 90 %, 80 %, 70 %, 60 % or 50 %.
 - **Alert if the fan stops** — toggle email alerts when GPU fan RPM is 0. First enable opens SMTP settings
   if they are not configured yet.
@@ -191,7 +195,7 @@ Portable runs directly from `dist` are also possible.
 - **About sensors…** — sensor info page with current sources.
 - **Exit** — quit cleanly and remove tray icons.
 
-At autostart the panel is not opened (the app waits in the tray), except when TempPanel is pinned.
+At autostart the panel opens and stays visible just like on a normal launch (the app runs in the tray).
 
 ### Setting up the email alert
 
@@ -261,10 +265,10 @@ File `%APPDATA%\TrayMonitor\settings.json`:
 - `TrayMetric`: `BothTemperatures` (default, two icons), `MaxTemperature`, `CpuTemperature`,
   `GpuTemperature`, `CpuLoad`, `GpuLoad`.
 - `UpdateIntervalMs`: `1000`, `2000` or `5000`.
-- `Pinned`: TempPanel is pinned as a desktop panel.
+- `Pinned`: TempPanel mode (panel position is remembered between runs).
 - `PanelOpacityPercent`: `100`, `90`, `80`, `70`, `60` or `50`.
-- `PanelTopMost`: `true` — always on top and does not hide on outside click; `false` — regular popup
-  (hides on focus loss unless TempPanel is pinned).
+- `PanelTopMost`: `true` — always on top; `false` — can be covered by other windows (the panel still never
+  hides while the app is running).
 - `PanelX`, `PanelY`: saved TempPanel position (written after dragging; omitted when default).
 - `FanAlertEnabled`: enables the GPU fan-stopped email alert.
 - `FanAlertEmail`: recipient address.

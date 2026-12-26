@@ -85,8 +85,7 @@ internal static class Program
 
         using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         using var exitRequestEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ExitEventName);
-        bool autostart = HasFlag(args, "--autostart");
-        var context = new TrayApplicationContext(showEvent, exitRequestEvent, autostart);
+        var context = new TrayApplicationContext(showEvent, exitRequestEvent);
         try
         {
             Application.Run(context);

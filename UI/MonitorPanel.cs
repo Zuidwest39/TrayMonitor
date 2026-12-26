@@ -91,8 +91,6 @@ internal sealed class MonitorPanel : Form
     private HoverTarget _hover = HoverTarget.None;
     private float _scale = 1f;
     private float _paintScale = 1f;
-    private long _lastDeactivateHideTick;
-    private bool _activatedOnce;
     private bool _dragging;
     private bool _dragMoved;
     private bool _suppressClick;
@@ -100,6 +98,9 @@ internal sealed class MonitorPanel : Form
     private Point _dragStartLocation;
 
     public event Action<bool>? PinnedChanged;
+
+    /// <summary>Raised when the user closes the panel window (X / Alt+F4): exits the whole app.</summary>
+    public event Action? CloseRequested;
 
     /// <summary>Raised after the user moves the panel while it is pinned (raises the new screen position).</summary>
     public event Action<Point>? LocationCommitted;
@@ -172,8 +173,6 @@ internal sealed class MonitorPanel : Form
             }
         }
     }
-
-    public long LastDeactivateHideTick => Volatile.Read(ref _lastDeactivateHideTick);
 
     public MonitorPanel(
         SensorSnapshot initialSnapshot,
@@ -288,8 +287,12 @@ internal sealed class MonitorPanel : Form
         UpdateRoundedRegion();
         PositionSavedOrOnScreen(screen);
         _hover = HoverTarget.None;
-        _activatedOnce = false;
         Cursor = Cursors.Default;
+
+        if (WindowState != FormWindowState.Normal)
+        {
+            WindowState = FormWindowState.Normal;
+        }
 
         if (!Visible)
         {
@@ -299,22 +302,6 @@ internal sealed class MonitorPanel : Form
         Invalidate();
         Activate();
         NativeMethods.SetForegroundWindow(Handle);
-    }
-
-    public void HidePanel(bool resetPage = true)
-    {
-        _activatedOnce = false;
-        _hover = HoverTarget.None;
-        Cursor = Cursors.Default;
-        if (Visible)
-        {
-            Hide();
-        }
-
-        if (resetPage)
-        {
-            _page = PanelPage.Main;
-        }
     }
 
     private static Size LogicalSize(PanelPage page, float scale = 1f) =>
@@ -448,33 +435,15 @@ internal sealed class MonitorPanel : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        // Alt+F4 should act like Escape: hide the popup instead of destroying it and leaving dead tray icons.
+        // While the app is running the panel stays visible. Closing the panel exits the whole application.
         if (e.CloseReason == CloseReason.UserClosing)
         {
             e.Cancel = true;
-            HidePanel(resetPage: true);
+            CloseRequested?.Invoke();
             return;
         }
 
         base.OnFormClosing(e);
-    }
-
-    protected override void OnActivated(EventArgs e)
-    {
-        base.OnActivated(e);
-        _activatedOnce = true;
-    }
-
-    protected override void OnDeactivate(EventArgs e)
-    {
-        base.OnDeactivate(e);
-        // TempPanel (pinned) and "Поверх всех окон" (TopMost) must stay visible when another
-        // window or the desktop is clicked. Only an unpinned regular popup hides on focus loss.
-        if (!_pinned && !TopMost && Visible && _activatedOnce)
-        {
-            Volatile.Write(ref _lastDeactivateHideTick, Environment.TickCount64);
-            HidePanel(resetPage: true);
-        }
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -486,10 +455,6 @@ internal sealed class MonitorPanel : Form
             if (_page == PanelPage.SensorsInfo)
             {
                 SwitchPage(PanelPage.Main);
-            }
-            else
-            {
-                HidePanel(resetPage: true);
             }
         }
         else if (e.KeyCode == Keys.Back && _page == PanelPage.SensorsInfo)
@@ -643,12 +608,7 @@ internal sealed class MonitorPanel : Form
                 Pinned = !Pinned;
                 break;
             case HoverTarget.Close:
-                if (_pinned)
-                {
-                    Pinned = false;
-                }
-
-                HidePanel(resetPage: true);
+                CloseRequested?.Invoke();
                 break;
             case HoverTarget.Back:
             case HoverTarget.Done:

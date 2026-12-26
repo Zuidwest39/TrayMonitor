@@ -56,7 +56,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly EventWaitHandle _exitRequestEvent;
     private readonly EventWaitHandle _stopListenerEvent = new(false, EventResetMode.ManualReset);
     private readonly Thread _showListener;
-    private readonly bool _startedByAutostart;
 
     private readonly ToolStripMenuItem _miOpen;
     private readonly ToolStripMenuItem _traySubmenu;
@@ -95,11 +94,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private SensorSnapshot? _lastSnapshot;
     private bool _disposed;
 
-    public TrayApplicationContext(EventWaitHandle showEvent, EventWaitHandle exitRequestEvent, bool startedByAutostart)
+    public TrayApplicationContext(EventWaitHandle showEvent, EventWaitHandle exitRequestEvent)
     {
         _showEvent = showEvent;
         _exitRequestEvent = exitRequestEvent;
-        _startedByAutostart = startedByAutostart;
         _settings = AppSettings.Load();
         Loc.SetLanguage(_settings.Language);
         _fanAlert.UpdateConfig(FanAlertConfig.FromSettings(_settings));
@@ -116,6 +114,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             savedPanelLocation);
         _panel.PinnedChanged += OnPanelPinnedChanged;
         _panel.LocationCommitted += OnPanelLocationCommitted;
+        _panel.CloseRequested += ExitApplication;
         _ = _panel.Handle; // create the handle now so second-instance notifications can be queued
 
         ToolStripManager.Renderer = new DarkMenuRenderer();
@@ -288,15 +287,25 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _startupTimer.Stop();
         _startupTimer.Dispose();
 
-        // Launched manually: show the panel. Started at login: stay in the tray unless it was pinned.
-        if (!_startedByAutostart || _settings.Pinned)
-        {
-            ShowPanel(infoPage: false);
-        }
+        // The panel is always shown while the application is running (manual launch or autostart).
+        ShowPanel(infoPage: false);
     }
 
     private void PollSensors()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        // Keep the panel visible while the app runs: re-show it if Windows/Explorer minimized or hid it
+        // (Show Desktop, RDP reconnect, etc.).
+        if (!_panel.IsDisposed && _panel.IsHandleCreated
+            && (!_panel.Visible || _panel.WindowState == FormWindowState.Minimized))
+        {
+            ShowPanel(infoPage: false);
+        }
+
         SensorSnapshot snapshot = _sensors.Current;
         if (ReferenceEquals(snapshot, _lastSnapshot))
         {
@@ -445,20 +454,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             return;
         }
 
-        long now = Environment.TickCount64;
-        if (_panel.Visible)
-        {
-            _panel.HidePanel(resetPage: true);
-            return;
-        }
-
-        // Clicking a tray icon while the popup was open first deactivates (and hides) the popup.
-        // Don't immediately reopen it on the mouse-up that belongs to the same click.
-        if (now - _panel.LastDeactivateHideTick < 350)
-        {
-            return;
-        }
-
+        // The panel stays visible while the app runs; clicking a tray icon only brings it to front.
         ShowPanel(infoPage: false);
     }
 
@@ -580,10 +576,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (newValue)
         {
             QueueShowPanel(infoPage: false);
-        }
-        else
-        {
-            _panel.HidePanel(resetPage: true);
         }
     }
 
@@ -790,7 +782,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         try { _menu.Dispose(); } catch { /* ignore */ }
         _menuFont.Dispose();
 
-        try { _panel.PinnedChanged -= OnPanelPinnedChanged; _panel.LocationCommitted -= OnPanelLocationCommitted; _panel.Dispose(); } catch { /* ignore */ }
+        try { _panel.PinnedChanged -= OnPanelPinnedChanged; _panel.LocationCommitted -= OnPanelLocationCommitted; _panel.CloseRequested -= ExitApplication; _panel.Dispose(); } catch { /* ignore */ }
         try { _sensors.Dispose(); } catch { /* ignore */ }
         try { _fanAlert.Dispose(); } catch { /* ignore */ }
 
