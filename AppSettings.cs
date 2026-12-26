@@ -18,7 +18,8 @@ internal sealed class AppSettings
     // Version 2 introduced the default two-icon tray mode (CPU + GPU temperature) and the compact panel.
     // Version 3 adds the desktop panel settings (position, opacity, always-on-top).
     // Version 4 adds fan-stopped email notification and SMTP settings.
-    private const int CurrentVersion = 4;
+    // Version 5 adds the UI language setting.
+    private const int CurrentVersion = 5;
 
     public int? Version { get; set; }
 
@@ -51,6 +52,8 @@ internal sealed class AppSettings
     public string SmtpUser { get; set; } = string.Empty;
 
     public string SmtpPasswordProtected { get; set; } = string.Empty;
+
+    public AppLanguage Language { get; set; } = AppLanguage.System;
 
     [JsonIgnore]
     public static string SettingsDirectory =>
@@ -133,6 +136,11 @@ internal sealed class AppSettings
         if (SmtpPort is < 1 or > 65535)
         {
             SmtpPort = 587;
+        }
+
+        if (!Enum.IsDefined(Language))
+        {
+            Language = AppLanguage.System;
         }
     }
 

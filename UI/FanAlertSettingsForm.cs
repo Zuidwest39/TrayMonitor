@@ -24,7 +24,7 @@ internal sealed class FanAlertSettingsForm : Form
     public FanAlertSettingsForm(FanAlertConfig initial)
     {
         Result = initial;
-        Text = "Оповещение о вентиляторе";
+        Text = Loc.L("Оповещение о вентиляторе", "Fan alert");
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -39,7 +39,9 @@ internal sealed class FanAlertSettingsForm : Form
 
         _enabled = new CheckBox
         {
-            Text = "Оповещать письмом, если вентилятор остановлен",
+            Text = Loc.L(
+                "Оповещать письмом, если вентилятор остановлен",
+                "Email me if the fan stops"),
             AutoSize = true,
             Location = new Point(16, 14),
             ForeColor = Theme.TextPrimary,
@@ -49,14 +51,14 @@ internal sealed class FanAlertSettingsForm : Form
         };
         Controls.Add(_enabled);
 
-        Controls.Add(MakeLabel("Email получателя:", 16, 48));
+        Controls.Add(MakeLabel(Loc.L("Email получателя:", "Recipient email:"), 16, 48));
         _email = MakeTextBox(16, 66, 398, initial.RecipientEmail);
         Controls.Add(_email);
 
-        Controls.Add(MakeLabel("SMTP-сервер:", 16, 102));
+        Controls.Add(MakeLabel(Loc.L("SMTP-сервер:", "SMTP server:"), 16, 102));
         _host = MakeTextBox(16, 120, 274, initial.SmtpHost);
         Controls.Add(_host);
-        Controls.Add(MakeLabel("Порт:", 306, 102));
+        Controls.Add(MakeLabel(Loc.L("Порт:", "Port:"), 306, 102));
         _port = new NumericUpDown
         {
             Minimum = 1,
@@ -73,7 +75,7 @@ internal sealed class FanAlertSettingsForm : Form
 
         _ssl = new CheckBox
         {
-            Text = "SSL/TLS (обычно порт 587)",
+            Text = Loc.L("SSL/TLS (обычно порт 587)", "SSL/TLS (usually port 587)"),
             AutoSize = true,
             Location = new Point(16, 152),
             ForeColor = Theme.TextSecondary,
@@ -83,24 +85,32 @@ internal sealed class FanAlertSettingsForm : Form
         };
         Controls.Add(_ssl);
 
-        Controls.Add(MakeLabel("Логин SMTP (обычно email отправителя):", 16, 180));
+        Controls.Add(MakeLabel(
+            Loc.L("Логин SMTP (обычно email отправителя):", "SMTP login (usually sender email):"),
+            16,
+            180));
         _user = MakeTextBox(16, 198, 398, initial.SmtpUser);
         Controls.Add(_user);
 
-        Controls.Add(MakeLabel("Пароль SMTP (хранится в защищённом виде Windows):", 16, 232));
+        Controls.Add(MakeLabel(
+            Loc.L(
+                "Пароль SMTP (хранится в защищённом виде Windows):",
+                "SMTP password (stored encrypted by Windows):"),
+            16,
+            232));
         _password = MakeTextBox(16, 250, 398, initial.Password);
         _password.UseSystemPasswordChar = true;
         Controls.Add(_password);
 
-        _testButton = MakeButton("Отправить тестовое письмо", 16, 292, 194, primary: false);
+        _testButton = MakeButton(Loc.L("Отправить тестовое письмо", "Send test email"), 16, 292, 194, primary: false);
         _testButton.Click += OnTestClick;
         Controls.Add(_testButton);
 
-        _saveButton = MakeButton("Сохранить", 222, 292, 92, primary: true);
+        _saveButton = MakeButton(Loc.L("Сохранить", "Save"), 222, 292, 92, primary: true);
         _saveButton.Click += OnSaveClick;
         Controls.Add(_saveButton);
 
-        _cancelButton = MakeButton("Отмена", 322, 292, 92, primary: false);
+        _cancelButton = MakeButton(Loc.L("Отмена", "Cancel"), 322, 292, 92, primary: false);
         _cancelButton.DialogResult = DialogResult.Cancel;
         Controls.Add(_cancelButton);
 
@@ -164,14 +174,16 @@ internal sealed class FanAlertSettingsForm : Form
         {
             if (!FanAlertConfig.IsValidEmail(config.RecipientEmail))
             {
-                ShowError("Укажите корректный email получателя.");
+                ShowError(Loc.L("Укажите корректный email получателя.", "Enter a valid recipient email."));
                 _email.Focus();
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(config.SmtpHost))
             {
-                ShowError("Укажите SMTP-сервер, например smtp.example.com.");
+                ShowError(Loc.L(
+                    "Укажите SMTP-сервер, например smtp.example.com.",
+                    "Enter the SMTP server, for example smtp.example.com."));
                 _host.Focus();
                 return;
             }
@@ -187,14 +199,16 @@ internal sealed class FanAlertSettingsForm : Form
         FanAlertConfig config = BuildConfig(forceEnabled: true);
         if (!FanAlertConfig.IsValidEmail(config.RecipientEmail))
         {
-            ShowError("Укажите корректный email получателя.");
+            ShowError(Loc.L("Укажите корректный email получателя.", "Enter a valid recipient email."));
             _email.Focus();
             return;
         }
 
         if (string.IsNullOrWhiteSpace(config.SmtpHost))
         {
-            ShowError("Укажите SMTP-сервер, например smtp.example.com.");
+            ShowError(Loc.L(
+                "Укажите SMTP-сервер, например smtp.example.com.",
+                "Enter the SMTP server, for example smtp.example.com."));
             _host.Focus();
             return;
         }
@@ -208,7 +222,7 @@ internal sealed class FanAlertSettingsForm : Form
             {
                 MessageBox.Show(
                     this,
-                    "Тестовое письмо отправлено.",
+                    Loc.L("Тестовое письмо отправлено.", "Test email sent."),
                     "TrayMonitor",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
@@ -220,7 +234,7 @@ internal sealed class FanAlertSettingsForm : Form
             {
                 MessageBox.Show(
                     this,
-                    "Не удалось отправить письмо:\n" + ex.Message,
+                    Loc.L("Не удалось отправить письмо:\n", "Failed to send email:\n") + ex.Message,
                     "TrayMonitor",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);

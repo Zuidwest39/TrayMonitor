@@ -1,5 +1,7 @@
 # TrayMonitor
 
+[English version](README.en.md) · Русская версия
+
 Компактная утилита для системного трея Windows: показывает **загрузку и температуру процессора и видеокарты**,
 а также **расход основной памяти (RAM) и видеопамяти (VRAM)**.
 
@@ -55,7 +57,11 @@
     «Температура ЦП», «Температура ГП», «Загрузка ЦП», «Загрузка ГП»;
 - **Подсказка при наведении** на каждый значок: своя метрика (температура и загрузка) и название устройства.
 - **Меню по правому клику**: открыть панель, режим значка, интервал обновления (1 / 2 / 5 с), TempPanel,
-  «Поверх всех окон», «Прозрачность», оповещение о вентиляторе, автозапуск, информация о датчиках, выход.
+  «Поверх всех окон», «Прозрачность», оповещение о вентиляторе, автозапуск, язык, информация о датчиках, выход.
+- **Язык интерфейса:** русский и английский. В меню значка → **«Язык» / “Language”** выбирается
+  «Системный (Windows)», «Русский» или «English»; по умолчанию используется язык Windows (русский для ru-*,
+  иначе английский). Переключение применяется сразу без перезапуска: меню, панель, «О датчиках», окно
+  SMTP-настроек и тексты писем.
 - **Автозапуск при входе в Windows** (задача планировщика с PawnIO или ветка `HKCU\...\Run` без PawnIO).
 - **Один экземпляр**: повторный запуск не создаёт второй значок, а открывает панель уже работающего приложения.
 - **Настройки** сохраняются в `%APPDATA%\TrayMonitor\settings.json`.
@@ -161,14 +167,14 @@ NuGet-библиотек нет — только .NET BCL и системные 
 
 ## Запуск
 
-Готовая сборка лежит в папке **`dist`**: компактный framework-dependent single-file exe (около **0,35 МиБ**),
+Готовая сборка лежит в папке **`dist`**: компактный framework-dependent single-file exe (около **0,36 МиБ**),
 которому нужен установленный **.NET 10 Desktop Runtime (x64)**.
 Если .NET 10 на целевом ПК нет, соберите самодостаточный вариант: `.\build.ps1 -SelfContained`
 (папка `dist-selfcontained`, около 47 МБ, .NET не требуется).
 
 ```text
 dist/
-├─ TrayMonitor.exe          приложение (single-file, ~0,35 МиБ; нужен .NET 10 Desktop Runtime x64)
+├─ TrayMonitor.exe          приложение (single-file, ~0,36 МиБ; нужен .NET 10 Desktop Runtime x64)
 ├─ install-pawnio.ps1       установка PawnIO 2.2.0 (UAC, проверка SHA-256 и подписи)
 ├─ install-tray.ps1         установка в C:\Program Files\TrayMonitor и настройка автозапуска (UAC)
 └─ PawnIo/
@@ -245,6 +251,8 @@ powershell -ExecutionPolicy Bypass -File .\install-tray.ps1
   значение `TrayMonitor` в `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` с аргументом `--autostart`.
   Если автозапуск был настроен через `Run`, а потом установили PawnIO, при первом же запуске с правами
   администратора запись автоматически переедет в задачу планировщика.
+- **Язык / Language** — «Системный (Windows)», «Русский», «English». Язык применяется сразу ко всем
+  элементам интерфейса и сохраняется в настройках.
 - **О датчиках…** — открывает страницу с пояснениями и текущими источниками.
 - **Выход** — корректно завершает работу и убирает значок из трея.
 
@@ -299,7 +307,7 @@ Summary:
 
 ```json
 {
-  "Version": 4,
+  "Version": 5,
   "TrayMetric": "BothTemperatures",
   "UpdateIntervalMs": 1000,
   "Pinned": false,
@@ -311,7 +319,8 @@ Summary:
   "SmtpPort": 587,
   "SmtpUseSsl": true,
   "SmtpUser": "",
-  "SmtpPasswordProtected": ""
+  "SmtpPasswordProtected": "",
+  "Language": "System"
 }
 ```
 
@@ -331,6 +340,7 @@ Summary:
   `FanAlertEmail`).
 - `SmtpPasswordProtected`: пароль SMTP, зашифрованный Windows DPAPI для текущего пользователя (в файле
   не хранится открытым текстом; меняется через окно настроек).
+- `Language`: язык интерфейса — `System` (по языку Windows), `Russian` или `English`.
 - `Version`: версия формата настроек; старые файлы без версии автоматически переводятся на режим
   `BothTemperatures`, если в них стояла прежняя настройка по умолчанию `MaxTemperature`.
 
@@ -342,7 +352,7 @@ Summary:
 
 ```powershell
 cd TrayMonitor
-.\build.ps1                  # компактный framework-dependent exe (~0,35 МиБ) в dist
+.\build.ps1                  # компактный framework-dependent exe (~0,36 МиБ) в dist
 .\build.ps1 -SelfContained   # самодостаточный exe (~47 МБ, без зависимости от .NET) в dist-selfcontained
 ```
 
@@ -350,21 +360,21 @@ cd TrayMonitor
 
 ### Почему exe занимает ~47 МБ (и как сделать его маленьким)
 
-Основной `dist\TrayMonitor.exe` — **framework-dependent single-file**: **366 825 байт (≈ 0,35 МиБ)**.
+Основной `dist\TrayMonitor.exe` — **framework-dependent single-file**: **372 969 байт (≈ 0,36 МиБ)**.
 Он содержит только код TrayMonitor и использует установленный в системе **.NET 10 Desktop Runtime (x64)**.
 Модули `PawnIo\*.bin` и скрипт установки лежат рядом и в exe не входят. Сторонних NuGet-пакетов нет.
 
 Если собрать самодостаточный вариант (`.\build.ps1 -SelfContained`), в exe упаковывается весь .NET-рантайм
-и WinForms, поэтому он весит 46,95 МиБ (49 242 231 байт) — зато не требует установленного .NET.
+и WinForms, поэтому он весит 46,96 МиБ (49 244 093 байт) — зато не требует установленного .NET.
 
 | Вариант | Размер `TrayMonitor.exe` | Что внутри / условие |
 | --- | ---: | --- |
-| **Основной `dist`**: framework-dependent, single-file | **366 825 байт ≈ 0,35 МиБ** | Код TrayMonitor; нужен .NET 10 Desktop Runtime x64 |
-| Self-contained, single-file, сжатый (`-SelfContained`) | 46,95 МиБ (49 242 231 байт) | .NET 10 Desktop Runtime + WinForms + код; .NET не нужен |
+| **Основной `dist`**: framework-dependent, single-file | **372 969 байт ≈ 0,36 МиБ** | Код TrayMonitor; нужен .NET 10 Desktop Runtime x64 |
+| Self-contained, single-file, сжатый (`-SelfContained`) | 46,96 МиБ (49 244 093 байт) | .NET 10 Desktop Runtime + WinForms + код; .NET не нужен |
 
 В самодостаточной сборке основной вклад даёт не код утилиты, а рантайм .NET и Windows Forms. Обрезка
 (`PublishTrimmed`) для WinForms официально не поддерживается (SDK выдаёт `NETSDK1175`), а сжатие
-single-file невозможно для framework-dependent сборки (`NETSDK1176`) — но ей оно и не нужно: 0,35 МиБ.
+single-file невозможно для framework-dependent сборки (`NETSDK1176`) — но ей оно и не нужно: 0,36 МиБ.
 
 Ручные команды публикации:
 
@@ -384,8 +394,9 @@ dotnet publish .\TrayMonitor.csproj -c Release -r win-x64 --self-contained true 
 ```text
 TrayMonitor/
 ├─ Program.cs                    точка входа, single instance, --probe, --set-autostart, UAC-перезапуск
-├─ TrayApplicationContext.cs     значки в трее, меню, настройки, TempPanel, прозрачность, TopMost, оповещения
-├─ AppSettings.cs                settings.json (Version 4)
+├─ TrayApplicationContext.cs     значки в трее, меню, настройки, TempPanel, прозрачность, TopMost, оповещения, язык
+├─ AppSettings.cs                settings.json (Version 5)
+├─ Localization.cs               локализация RU/EN и выбор языка (System / Russian / English)
 ├─ Autostart.cs                  HKCU\...\Run или задача планировщика (с PawnIO)
 ├─ Notifications/
 │  └─ FanAlert.cs                SMTP-письмо при остановке вентилятора, DPAPI для пароля, антиспам-пауза
@@ -422,7 +433,7 @@ TrayMonitor/
 ├─ tools/install-pawnio.ps1      установка PawnIO (копируется в dist как install-pawnio.ps1)
 ├─ tools/install-tray.ps1        установка в Program Files и настройка автозапуска (копируется в dist)
 ├─ AGENTS.md                     памятка по проекту
-├─ build.ps1                     публикация: по умолчанию dist (~0,35 МиБ), -SelfContained → dist-selfcontained (~47 МБ)
+├─ build.ps1                     публикация: по умолчанию dist (~0,36 МиБ), -SelfContained → dist-selfcontained (~47 МБ)
 ├─ dist/                         компактная готовая сборка: TrayMonitor.exe, install-pawnio.ps1, install-tray.ps1, PawnIo/
 └─ dist-selfcontained/           самодостаточная сборка (создаётся build.ps1 -SelfContained)
 ```

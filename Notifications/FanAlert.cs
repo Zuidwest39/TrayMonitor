@@ -191,20 +191,26 @@ internal static class FanAlertEmailSender
 {
     public static Task SendFanStoppedAsync(FanAlertConfig config, SensorSnapshot snapshot, CancellationToken cancellationToken)
     {
-        string gpuName = string.IsNullOrWhiteSpace(snapshot.GpuName) ? "Видеокарта" : snapshot.GpuName;
+        string gpuName = string.IsNullOrWhiteSpace(snapshot.GpuName)
+            ? Loc.L("Видеокарта", "Graphics card")
+            : snapshot.GpuName;
         string temperature = snapshot.GpuTempC is double tempC && double.IsFinite(tempC)
             ? $"{tempC:F1} °C"
-            : "н/д";
+            : Loc.L("н/д", "n/a");
         string body =
-            "Вентилятор видеокарты остановлен (0 об/мин)." + Environment.NewLine + Environment.NewLine +
-            $"Видеокарта: {gpuName}" + Environment.NewLine +
-            $"Температура ГП: {temperature}" + Environment.NewLine +
-            $"Время: {DateTime.Now:yyyy-MM-dd HH:mm:ss}" + Environment.NewLine +
-            $"Компьютер: {Environment.MachineName}" + Environment.NewLine;
+            Loc.L(
+                "Вентилятор видеокарты остановлен (0 об/мин).",
+                "The graphics card fan has stopped (0 rpm).") + Environment.NewLine + Environment.NewLine +
+            Loc.L("Видеокарта: ", "Graphics card: ") + gpuName + Environment.NewLine +
+            Loc.L("Температура ГП: ", "GPU temperature: ") + temperature + Environment.NewLine +
+            Loc.L("Время: ", "Time: ") + $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}" + Environment.NewLine +
+            Loc.L("Компьютер: ", "Computer: ") + Environment.MachineName + Environment.NewLine;
 
         return SendAsync(
             config,
-            "TrayMonitor: вентилятор видеокарты остановлен",
+            Loc.L(
+                "TrayMonitor: вентилятор видеокарты остановлен",
+                "TrayMonitor: GPU fan stopped"),
             body,
             cancellationToken);
     }
@@ -212,8 +218,10 @@ internal static class FanAlertEmailSender
     public static Task SendTestAsync(FanAlertConfig config, CancellationToken cancellationToken) =>
         SendAsync(
             config,
-            "TrayMonitor: тестовое письмо",
-            "Это тестовое письмо от TrayMonitor. Оповещения о вентиляторе настроены." + Environment.NewLine,
+            Loc.L("TrayMonitor: тестовое письмо", "TrayMonitor: test email"),
+            Loc.L(
+                "Это тестовое письмо от TrayMonitor. Оповещения о вентиляторе настроены.",
+                "This is a test email from TrayMonitor. Fan alerts are configured.") + Environment.NewLine,
             cancellationToken);
 
     private static async Task SendAsync(
@@ -224,7 +232,9 @@ internal static class FanAlertEmailSender
     {
         if (!config.IsConfigured)
         {
-            throw new InvalidOperationException("Не заполнены email получателя или SMTP-сервер.");
+            throw new InvalidOperationException(Loc.L(
+                "Не заполнены email получателя или SMTP-сервер.",
+                "Recipient email or SMTP server is not configured."));
         }
 
         using var message = new MailMessage();

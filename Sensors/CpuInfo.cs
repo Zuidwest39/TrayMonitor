@@ -112,7 +112,7 @@ internal static partial class CpuInfo
             // Registry is unavailable for some sandboxed processes; fall through to a generic label.
         }
 
-        return "Процессор";
+        return Loc.L("Процессор", "Processor");
     }
 
     [GeneratedRegex(@"\((R|TM|tm|r)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

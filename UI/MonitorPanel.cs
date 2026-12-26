@@ -723,7 +723,7 @@ internal sealed class MonitorPanel : Form
         const TextFormatFlags center = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
 
         // Header
-        DrawText(g, "Мониторинг", _fontHeader, 12, 2, 180, 24, Theme.TextPrimary, leftCenter);
+        DrawText(g, Loc.L("Мониторинг", "Monitoring"), _fontHeader, 12, 2, 180, 24, Theme.TextPrimary, leftCenter);
         DrawHeaderButtonBackgrounds(g);
 
         // Info button (opens the "About sensors" page)
@@ -743,7 +743,7 @@ internal sealed class MonitorPanel : Form
         DrawCard(
             g,
             y: CardTop,
-            title: "Процессор",
+            title: Loc.L("Процессор", "Processor"),
             device: _snapshot.CpuName,
             accent: Theme.AccentCpu,
             tempC: _snapshot.CpuTempC,
@@ -757,7 +757,7 @@ internal sealed class MonitorPanel : Form
         DrawCard(
             g,
             y: CardTop + CardHeight + CardGap,
-            title: "Видеокарта",
+            title: Loc.L("Видеокарта", "Graphics card"),
             device: _snapshot.GpuName,
             accent: Theme.AccentGpu,
             tempC: _snapshot.GpuTempC,
@@ -869,7 +869,9 @@ internal sealed class MonitorPanel : Form
         const float tempReserve = 60f;
 
         float titleWidth = TextRenderer.MeasureText(g, title, _fontCardTitle, new Size(2000, 200), tight).Width / _paintScale;
-        string text = fanRpm.Value == 0 ? "нет вращения" : $"{fanRpm.Value} об/мин";
+        string text = fanRpm.Value == 0
+            ? Loc.L("нет вращения", "no rotation")
+            : $"{fanRpm.Value} {Loc.L("об/мин", "rpm")}";
         float textWidth = TextRenderer.MeasureText(g, text, _fontFan, new Size(2000, 200), tight).Width / _paintScale;
         float chipX = innerX + 12f + titleWidth + titleGap;
         float chipWidth = textWidth + padX * 2f;
@@ -1104,7 +1106,7 @@ internal sealed class MonitorPanel : Form
         string valueText = available
             ? ((int)Math.Round(tempC!.Value, MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture)
             : "—";
-        string unitText = available ? "°C" : "н/д";
+        string unitText = available ? "°C" : Loc.L("н/д", "n/a");
 
         Color valueColor = available ? Theme.TempColor(tempC) : Theme.TextDash;
         Color unitColor = available
@@ -1142,7 +1144,7 @@ internal sealed class MonitorPanel : Form
         }
 
         DrawBackIcon(g, _rectBack, _hover == HoverTarget.Back ? Theme.TextPrimary : Theme.TextSecondary);
-        DrawText(g, "О датчиках", _fontHeader, 36, 2, 200, 24, Theme.TextPrimary, leftCenter);
+        DrawText(g, Loc.L("О датчиках", "About sensors"), _fontHeader, 36, 2, 200, 24, Theme.TextPrimary, leftCenter);
 
         if (_hover == HoverTarget.Close)
         {
@@ -1151,17 +1153,17 @@ internal sealed class MonitorPanel : Form
 
         DrawCloseIcon(g, _rectClose, _hover == HoverTarget.Close ? Theme.TextPrimary : Theme.TextSecondary);
 
-        DrawText(g, "Температура ЦП — только через PawnIO", _fontInfoSubtitle, 12, 28, 256, 15, Theme.TextMuted, leftCenter);
+        DrawText(g, Loc.L("Температура ЦП — только через PawnIO", "CPU temperature — PawnIO only"), _fontInfoSubtitle, 12, 28, 256, 15, Theme.TextMuted, leftCenter);
 
         // Sources
-        DrawText(g, "Источники данных", _fontSection, 12, 47, 200, 14, Theme.TextSecondary, leftCenter);
+        DrawText(g, Loc.L("Источники данных", "Data sources"), _fontSection, 12, 47, 200, 14, Theme.TextSecondary, leftCenter);
 
         (string Text, Color Dot)[] sources =
         {
-            ("Загрузка ЦП — системный таймер Windows", Theme.AccentCpu),
-            ("Загрузка ГП — счётчик GPU Engine (PDH)", Theme.AccentGpu),
-            ("Температура ГП — D3DKMT (драйвер)", Theme.AccentGpu),
-            ("Температура ЦП — PawnIO (Intel MSR, AMD SMN)", Theme.AccentCpu),
+            (Loc.L("Загрузка ЦП — системный таймер Windows", "CPU load — Windows system timer"), Theme.AccentCpu),
+            (Loc.L("Загрузка ГП — счётчик GPU Engine (PDH)", "GPU load — GPU Engine counter (PDH)"), Theme.AccentGpu),
+            (Loc.L("Температура ГП — D3DKMT (драйвер)", "GPU temperature — D3DKMT (driver)"), Theme.AccentGpu),
+            (Loc.L("Температура ЦП — PawnIO (Intel MSR, AMD SMN)", "CPU temperature — PawnIO (Intel MSR, AMD SMN)"), Theme.AccentCpu),
         };
 
         float rowY = 63f;
@@ -1191,13 +1193,13 @@ internal sealed class MonitorPanel : Form
         }
 
         DrawText(g, "!", _fontCalloutTitle, 20, 142.5f, 16, 17, Theme.Warn, center);
-        DrawText(g, "Про температуру ЦП", _fontCalloutTitle, 42, 141, 220, 19, Theme.TextPrimary, leftCenter);
+        DrawText(g, Loc.L("Про температуру ЦП", "CPU temperature"), _fontCalloutTitle, 42, 141, 220, 19, Theme.TextPrimary, leftCenter);
 
         string[] bodyLines =
         {
-            "Температуру ЦП отдаёт драйвер (MSR/SMN).",
-            "TrayMonitor читает её через PawnIO и сам",
-            "ничего не ставит. Без PawnIO будет «—».",
+            Loc.L("Температуру ЦП отдаёт драйвер (MSR/SMN).", "CPU temperature is provided by a kernel"),
+            Loc.L("TrayMonitor читает её через PawnIO и сам", "driver via PawnIO (MSR/SMN). TrayMonitor"),
+            Loc.L("ничего не ставит. Без PawnIO будет «—».", "installs nothing. Without PawnIO: «—»."),
         };
         float bodyY = 163f;
         foreach (string line in bodyLines)
@@ -1207,7 +1209,7 @@ internal sealed class MonitorPanel : Form
         }
 
         // Current state
-        DrawText(g, "Сейчас", _fontSection, 12, 230, 200, 14, Theme.TextSecondary, leftCenter);
+        DrawText(g, Loc.L("Сейчас", "Now"), _fontSection, 12, 230, 200, 14, Theme.TextSecondary, leftCenter);
 
         bool hasSnapshot = _snapshot.Timestamp != DateTime.MinValue;
         string cpuLoad = FormatLoad(_snapshot.CpuLoadPercent);
@@ -1216,33 +1218,40 @@ internal sealed class MonitorPanel : Form
         string gpuTemp = FormatTempStatus(_snapshot.GpuTempC, hasSnapshot);
         string cpuSource = _snapshot.CpuTempC is not null
             ? (_snapshot.CpuTempSource ?? "—")
-            : (hasSnapshot ? "PawnIO недоступен" : "проверка…");
+            : (hasSnapshot
+                ? Loc.L("PawnIO недоступен", "PawnIO unavailable")
+                : Loc.L("проверка…", "checking…"));
         string gpuSource;
         if (_snapshot.GpuTempC is not null)
         {
             gpuSource = _snapshot.GpuTempSource ?? "D3DKMT";
             if (_snapshot.GpuFanRpm is int rpm)
             {
-                gpuSource += rpm <= 0 ? " · нет вращения" : $" · {rpm} об/мин";
+                gpuSource += rpm <= 0
+                    ? Loc.L(" · нет вращения", " · no rotation")
+                    : $" · {rpm} {Loc.L("об/мин", "rpm")}";
             }
         }
         else
         {
-            gpuSource = hasSnapshot ? "датчик не найден" : "проверка…";
+            gpuSource = hasSnapshot
+                ? Loc.L("датчик не найден", "sensor not found")
+                : Loc.L("проверка…", "checking…");
         }
 
         const float labelX = 12f;
-        const float loadX = 36f;
-        const float tempX = 78f;
-        const float sourceX = 136f;
-        const float sourceW = LogicalWidth - 12 - sourceX;
+        const float labelW = 31f;
+        const float loadX = 44f;
+        const float tempX = 84f;
+        const float sourceX = 143f;
+        const float sourceW = LogicalWidth - 12f - sourceX;
 
-        DrawText(g, "ЦП", _fontStatusLabel, labelX, 245, 24, 15, Theme.AccentCpu, leftCenter);
+        DrawText(g, Loc.L("ЦП", "CPU"), _fontStatusLabel, labelX, 245, labelW, 15, Theme.AccentCpu, leftCenter);
         DrawText(g, cpuLoad, _fontStatusValue, loadX, 245, 38, 15, Theme.TextPrimary, leftCenter);
         DrawText(g, cpuTemp, _fontStatusValue, tempX, 245, 54, 15, Theme.TempColor(_snapshot.CpuTempC), leftCenter);
         DrawText(g, cpuSource, _fontStatusSource, sourceX, 245, sourceW, 15, Theme.TextMuted, leftCenter);
 
-        DrawText(g, "ГП", _fontStatusLabel, labelX, 261, 24, 15, Theme.AccentGpu, leftCenter);
+        DrawText(g, Loc.L("ГП", "GPU"), _fontStatusLabel, labelX, 261, labelW, 15, Theme.AccentGpu, leftCenter);
         DrawText(g, gpuLoad, _fontStatusValue, loadX, 261, 38, 15, Theme.TextPrimary, leftCenter);
         DrawText(g, gpuTemp, _fontStatusValue, tempX, 261, 54, 15, Theme.TempColor(_snapshot.GpuTempC), leftCenter);
         DrawText(g, gpuSource, _fontStatusSource, sourceX, 261, sourceW, 15, Theme.TextMuted, leftCenter);
@@ -1252,7 +1261,7 @@ internal sealed class MonitorPanel : Form
         // "Понятно" button
         Color buttonColor = _hover == HoverTarget.Done ? Theme.PrimaryButtonHover : Theme.PrimaryButton;
         GdiHelpers.FillRounded(g, SR(_rectDone.X, _rectDone.Y, _rectDone.Width, _rectDone.Height), S(8f), buttonColor);
-        DrawText(g, "Понятно", _fontButton, _rectDone.X, _rectDone.Y, _rectDone.Width, _rectDone.Height, Color.White, center);
+        DrawText(g, Loc.L("Понятно", "Got it"), _fontButton, _rectDone.X, _rectDone.Y, _rectDone.Width, _rectDone.Height, Color.White, center);
     }
 
     private static string FormatLoad(double? load)
@@ -1272,7 +1281,7 @@ internal sealed class MonitorPanel : Form
             return $"{(int)Math.Round(tempC.Value, MidpointRounding.AwayFromZero)} °C";
         }
 
-        return hasSnapshot ? "н/д" : "…";
+        return hasSnapshot ? Loc.L("н/д", "n/a") : "…";
     }
 
     private void DrawBackIcon(Graphics g, RectangleF button, Color color)

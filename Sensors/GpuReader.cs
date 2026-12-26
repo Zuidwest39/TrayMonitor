@@ -50,7 +50,7 @@ internal sealed class GpuReader : IDisposable
     private PdhQuery? _vramQuery;
     private ulong _vramTotalBytes;
 
-    public string Name { get; private set; } = "Видеокарта";
+    public string Name { get; private set; } = Loc.L("Видеокарта", "Graphics card");
 
     public GpuReader()
     {
@@ -358,7 +358,7 @@ internal sealed class GpuReader : IDisposable
         string cleaned = name.Trim();
         if (cleaned.Length == 0)
         {
-            return "Видеокарта";
+            return Loc.L("Видеокарта", "Graphics card");
         }
 
         cleaned = SeriesDigitsRegex.Replace(cleaned, "$1 $2");

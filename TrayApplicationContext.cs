@@ -58,17 +58,21 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly Thread _showListener;
     private readonly bool _startedByAutostart;
 
+    private readonly ToolStripMenuItem _miOpen;
+    private readonly ToolStripMenuItem _traySubmenu;
     private readonly ToolStripMenuItem _miTrayBoth;
     private readonly ToolStripMenuItem _miTrayMax;
     private readonly ToolStripMenuItem _miTrayCpuTemp;
     private readonly ToolStripMenuItem _miTrayGpuTemp;
     private readonly ToolStripMenuItem _miTrayCpuLoad;
     private readonly ToolStripMenuItem _miTrayGpuLoad;
+    private readonly ToolStripMenuItem _intervalSubmenu;
     private readonly ToolStripMenuItem _miInterval1;
     private readonly ToolStripMenuItem _miInterval2;
     private readonly ToolStripMenuItem _miInterval5;
     private readonly ToolStripMenuItem _miPin;
     private readonly ToolStripMenuItem _miTopMost;
+    private readonly ToolStripMenuItem _opacitySubmenu;
     private readonly ToolStripMenuItem _miOpacity100;
     private readonly ToolStripMenuItem _miOpacity90;
     private readonly ToolStripMenuItem _miOpacity80;
@@ -78,6 +82,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem _miFanAlertEnabled;
     private readonly ToolStripMenuItem _miFanAlertSettings;
     private readonly ToolStripMenuItem _miAutostart;
+    private readonly ToolStripMenuItem _languageSubmenu;
+    private readonly ToolStripMenuItem _miLanguageSystem;
+    private readonly ToolStripMenuItem _miLanguageRussian;
+    private readonly ToolStripMenuItem _miLanguageEnglish;
+    private readonly ToolStripMenuItem _miAbout;
+    private readonly ToolStripMenuItem _miExit;
 
     private readonly TraySlot _cpuSlot;
     private readonly TraySlot _gpuSlot;
@@ -91,6 +101,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _exitRequestEvent = exitRequestEvent;
         _startedByAutostart = startedByAutostart;
         _settings = AppSettings.Load();
+        Loc.SetLanguage(_settings.Language);
         _fanAlert.UpdateConfig(FanAlertConfig.FromSettings(_settings));
         Autostart.MigrateRunEntryToTask();
         _sensors = new SensorService(_settings.UpdateIntervalMs);
@@ -123,38 +134,42 @@ internal sealed class TrayApplicationContext : ApplicationContext
             Padding = new Padding(2, 4, 2, 4),
         };
 
-        ToolStripMenuItem openItem = MakeItem("Открыть панель", (_, _) => QueueShowPanel(infoPage: false));
-        _menu.Items.Add(openItem);
+        _miOpen = MakeItem(Loc.L("Открыть панель", "Open panel"), (_, _) => QueueShowPanel(infoPage: false));
+        _menu.Items.Add(_miOpen);
         _menu.Items.Add(MakeSeparator());
 
-        _miTrayBoth = MakeRadio("Температура ЦП и ГП (два значка)", () => SetTrayMetric(TrayMetric.BothTemperatures));
-        _miTrayMax = MakeRadio("Максимальная температура", () => SetTrayMetric(TrayMetric.MaxTemperature));
-        _miTrayCpuTemp = MakeRadio("Температура ЦП", () => SetTrayMetric(TrayMetric.CpuTemperature));
-        _miTrayGpuTemp = MakeRadio("Температура ГП", () => SetTrayMetric(TrayMetric.GpuTemperature));
-        _miTrayCpuLoad = MakeRadio("Загрузка ЦП", () => SetTrayMetric(TrayMetric.CpuLoad));
-        _miTrayGpuLoad = MakeRadio("Загрузка ГП", () => SetTrayMetric(TrayMetric.GpuLoad));
-        var traySubmenu = MakeSubmenu(
-            "Значок в трее",
+        _miTrayBoth = MakeRadio(Loc.L("Температура ЦП и ГП (два значка)", "CPU & GPU temperature (two icons)"), () => SetTrayMetric(TrayMetric.BothTemperatures));
+        _miTrayMax = MakeRadio(Loc.L("Максимальная температура", "Maximum temperature"), () => SetTrayMetric(TrayMetric.MaxTemperature));
+        _miTrayCpuTemp = MakeRadio(Loc.L("Температура ЦП", "CPU temperature"), () => SetTrayMetric(TrayMetric.CpuTemperature));
+        _miTrayGpuTemp = MakeRadio(Loc.L("Температура ГП", "GPU temperature"), () => SetTrayMetric(TrayMetric.GpuTemperature));
+        _miTrayCpuLoad = MakeRadio(Loc.L("Загрузка ЦП", "CPU load"), () => SetTrayMetric(TrayMetric.CpuLoad));
+        _miTrayGpuLoad = MakeRadio(Loc.L("Загрузка ГП", "GPU load"), () => SetTrayMetric(TrayMetric.GpuLoad));
+        _traySubmenu = MakeSubmenu(
+            Loc.L("Значок в трее", "Tray icon"),
             _miTrayBoth,
             _miTrayMax,
             _miTrayCpuTemp,
             _miTrayGpuTemp,
             _miTrayCpuLoad,
             _miTrayGpuLoad);
-        _menu.Items.Add(traySubmenu);
+        _menu.Items.Add(_traySubmenu);
 
-        _miInterval1 = MakeRadio("Каждую секунду", () => SetInterval(1000));
-        _miInterval2 = MakeRadio("Каждые 2 секунды", () => SetInterval(2000));
-        _miInterval5 = MakeRadio("Каждые 5 секунд", () => SetInterval(5000));
-        var intervalSubmenu = MakeSubmenu("Обновление", _miInterval1, _miInterval2, _miInterval5);
-        _menu.Items.Add(intervalSubmenu);
+        _miInterval1 = MakeRadio(Loc.L("Каждую секунду", "Every second"), () => SetInterval(1000));
+        _miInterval2 = MakeRadio(Loc.L("Каждые 2 секунды", "Every 2 seconds"), () => SetInterval(2000));
+        _miInterval5 = MakeRadio(Loc.L("Каждые 5 секунд", "Every 5 seconds"), () => SetInterval(5000));
+        _intervalSubmenu = MakeSubmenu(
+            Loc.L("Обновление", "Update interval"),
+            _miInterval1,
+            _miInterval2,
+            _miInterval5);
+        _menu.Items.Add(_intervalSubmenu);
 
         _menu.Items.Add(MakeSeparator());
 
         _miPin = MakeItem("TempPanel", (_, _) => TogglePinFromMenu());
         _menu.Items.Add(_miPin);
 
-        _miTopMost = MakeItem("Поверх всех окон", (_, _) => ToggleTopMost());
+        _miTopMost = MakeItem(Loc.L("Поверх всех окон", "Always on top"), (_, _) => ToggleTopMost());
         _menu.Items.Add(_miTopMost);
 
         _miOpacity100 = MakeRadio("100%", () => SetPanelOpacity(100));
@@ -163,29 +178,41 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _miOpacity70 = MakeRadio("70%", () => SetPanelOpacity(70));
         _miOpacity60 = MakeRadio("60%", () => SetPanelOpacity(60));
         _miOpacity50 = MakeRadio("50%", () => SetPanelOpacity(50));
-        var opacitySubmenu = MakeSubmenu(
-            "Прозрачность",
+        _opacitySubmenu = MakeSubmenu(
+            Loc.L("Прозрачность", "Opacity"),
             _miOpacity100,
             _miOpacity90,
             _miOpacity80,
             _miOpacity70,
             _miOpacity60,
             _miOpacity50);
-        _menu.Items.Add(opacitySubmenu);
+        _menu.Items.Add(_opacitySubmenu);
 
-        _miFanAlertEnabled = MakeItem("Оповещать, если вентилятор остановлен", (_, _) => ToggleFanAlert());
+        _miFanAlertEnabled = MakeItem(Loc.L("Оповещать, если вентилятор остановлен", "Alert if the fan stops"), (_, _) => ToggleFanAlert());
         _menu.Items.Add(_miFanAlertEnabled);
 
-        _miFanAlertSettings = MakeItem("Email для оповещения…", (_, _) => OpenFanAlertSettings());
+        _miFanAlertSettings = MakeItem(Loc.L("Email для оповещения…", "Alert email…"), (_, _) => OpenFanAlertSettings());
         _menu.Items.Add(_miFanAlertSettings);
 
-        _miAutostart = MakeItem("Запускать при входе в Windows", (_, _) => ToggleAutostart());
+        _miAutostart = MakeItem(Loc.L("Запускать при входе в Windows", "Start with Windows"), (_, _) => ToggleAutostart());
         _menu.Items.Add(_miAutostart);
+
+        _miLanguageSystem = MakeRadio(Loc.L("Системный (Windows)", "System (Windows)"), () => SetLanguage(AppLanguage.System));
+        _miLanguageRussian = MakeRadio("Русский", () => SetLanguage(AppLanguage.Russian));
+        _miLanguageEnglish = MakeRadio("English", () => SetLanguage(AppLanguage.English));
+        _languageSubmenu = MakeSubmenu(
+            Loc.L("Язык", "Language"),
+            _miLanguageSystem,
+            _miLanguageRussian,
+            _miLanguageEnglish);
+        _menu.Items.Add(_languageSubmenu);
 
         _menu.Items.Add(MakeSeparator());
 
-        _menu.Items.Add(MakeItem("О датчиках…", (_, _) => QueueShowPanel(infoPage: true)));
-        _menu.Items.Add(MakeItem("Выход", (_, _) => ExitApplication()));
+        _miAbout = MakeItem(Loc.L("О датчиках…", "About sensors…"), (_, _) => QueueShowPanel(infoPage: true));
+        _menu.Items.Add(_miAbout);
+        _miExit = MakeItem(Loc.L("Выход", "Exit"), (_, _) => ExitApplication());
+        _menu.Items.Add(_miExit);
 
         _menu.Opening += (_, _) => SyncMenuChecks();
 
@@ -373,7 +400,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         string temp = FormatTemp(gpu ? snapshot.GpuTempC : snapshot.CpuTempC);
         string load = FormatPercent(gpu ? snapshot.GpuLoadPercent : snapshot.CpuLoadPercent);
-        string head = gpu ? $"ГП: {temp} · {load}" : $"ЦП: {temp} · {load}";
+        string head = gpu
+            ? Loc.L("ГП: ", "GPU: ") + temp + " · " + load
+            : Loc.L("ЦП: ", "CPU: ") + temp + " · " + load;
         string name = gpu ? snapshot.GpuName : snapshot.CpuName;
         string text = string.IsNullOrWhiteSpace(name) ? head : head + "\n" + name;
         return ClampTooltip(text);
@@ -386,7 +415,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         string cpuTemp = FormatTemp(snapshot.CpuTempC);
         string gpuTemp = FormatTemp(snapshot.GpuTempC);
 
-        string text = $"ЦП: {cpuTemp} · {cpuLoad}\nГП: {gpuTemp} · {gpuLoad}";
+        string text = Loc.L("ЦП: ", "CPU: ") + cpuTemp + " · " + cpuLoad
+            + "\n" + Loc.L("ГП: ", "GPU: ") + gpuTemp + " · " + gpuLoad;
         if (!string.IsNullOrWhiteSpace(snapshot.GpuName))
         {
             text += "\n" + snapshot.GpuName;
@@ -405,7 +435,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private static string FormatTemp(double? value) =>
         value is null || !double.IsFinite(value.Value)
-            ? "н/д"
+            ? Loc.L("н/д", "n/a")
             : $"{(int)Math.Round(value.Value, MidpointRounding.AwayFromZero)}°C";
 
     private void OnTrayMouseUp(object? sender, MouseEventArgs e)
@@ -563,7 +593,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (!Autostart.SetEnabled(target))
         {
             MessageBox.Show(
-                "Не удалось изменить параметр автозапуска. Проверьте права администратора или политики безопасности системы.",
+                Loc.L(
+                    "Не удалось изменить параметр автозапуска. Проверьте права администратора или политики безопасности системы.",
+                    "Could not change the autostart setting. Check administrator rights or system policies."),
                 "TrayMonitor",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
@@ -590,6 +622,54 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _settings.Save();
         _sensors.SetInterval(milliseconds);
         SyncMenuChecks();
+    }
+
+    private void SetLanguage(AppLanguage language)
+    {
+        if (_settings.Language == language)
+        {
+            SyncMenuChecks();
+            return;
+        }
+
+        _settings.Language = language;
+        _settings.Save();
+        Loc.SetLanguage(language);
+        ApplyMenuLanguage();
+        SyncMenuChecks();
+        _panel.Invalidate();
+        if (_lastSnapshot is not null)
+        {
+            UpdateTray(_lastSnapshot);
+        }
+    }
+
+    private void ApplyMenuLanguage()
+    {
+        _miOpen.Text = Loc.L("Открыть панель", "Open panel");
+        _traySubmenu.Text = Loc.L("Значок в трее", "Tray icon");
+        _miTrayBoth.Text = Loc.L("Температура ЦП и ГП (два значка)", "CPU & GPU temperature (two icons)");
+        _miTrayMax.Text = Loc.L("Максимальная температура", "Maximum temperature");
+        _miTrayCpuTemp.Text = Loc.L("Температура ЦП", "CPU temperature");
+        _miTrayGpuTemp.Text = Loc.L("Температура ГП", "GPU temperature");
+        _miTrayCpuLoad.Text = Loc.L("Загрузка ЦП", "CPU load");
+        _miTrayGpuLoad.Text = Loc.L("Загрузка ГП", "GPU load");
+        _intervalSubmenu.Text = Loc.L("Обновление", "Update interval");
+        _miInterval1.Text = Loc.L("Каждую секунду", "Every second");
+        _miInterval2.Text = Loc.L("Каждые 2 секунды", "Every 2 seconds");
+        _miInterval5.Text = Loc.L("Каждые 5 секунд", "Every 5 seconds");
+        _miPin.Text = "TempPanel";
+        _miTopMost.Text = Loc.L("Поверх всех окон", "Always on top");
+        _opacitySubmenu.Text = Loc.L("Прозрачность", "Opacity");
+        _miFanAlertEnabled.Text = Loc.L("Оповещать, если вентилятор остановлен", "Alert if the fan stops");
+        _miFanAlertSettings.Text = Loc.L("Email для оповещения…", "Alert email…");
+        _miAutostart.Text = Loc.L("Запускать при входе в Windows", "Start with Windows");
+        _languageSubmenu.Text = Loc.L("Язык", "Language");
+        _miLanguageSystem.Text = Loc.L("Системный (Windows)", "System (Windows)");
+        _miLanguageRussian.Text = "Русский";
+        _miLanguageEnglish.Text = "English";
+        _miAbout.Text = Loc.L("О датчиках…", "About sensors…");
+        _miExit.Text = Loc.L("Выход", "Exit");
     }
 
     private void SyncMenuChecks()
@@ -620,6 +700,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _miOpacity50.Checked = _settings.PanelOpacityPercent == 50;
         _miFanAlertEnabled.Checked = _settings.FanAlertEnabled;
         _miAutostart.Checked = Autostart.IsEnabled();
+        _miLanguageSystem.Checked = _settings.Language == AppLanguage.System;
+        _miLanguageRussian.Checked = _settings.Language == AppLanguage.Russian;
+        _miLanguageEnglish.Checked = _settings.Language == AppLanguage.English;
     }
 
     private void ShowListenerLoop()
